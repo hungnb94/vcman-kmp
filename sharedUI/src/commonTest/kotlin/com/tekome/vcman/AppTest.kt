@@ -28,6 +28,7 @@ import com.tekome.vcman.domain.ProjectScoreReport
 import com.tekome.vcman.domain.Rubric
 import com.tekome.vcman.presentation.AnalysisFailure
 import com.tekome.vcman.presentation.AnalysisUiState
+import com.tekome.vcman.presentation.RubricOptions
 import com.tekome.vcman.presentation.ScoreAnalysisViewModel
 import com.tekome.vcman.presentation.SettingsViewModel
 import com.tekome.vcman.ui.ComposeUiTestRunner
@@ -91,7 +92,7 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Idle,
-                    rubrics = rubricSummaries,
+                    rubrics = RubricOptions.Loaded(rubricSummaries),
                     onAnalyze = { rubricId, subject -> calls += listOf(rubricId, subject) },
                     onAnalyzeAgain = {},
                 )
@@ -113,7 +114,7 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Loading,
-                    rubrics = rubricSummaries,
+                    rubrics = RubricOptions.Loaded(rubricSummaries),
                     onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )
@@ -129,7 +130,7 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Error(AnalysisFailure.AmbiguousSubject("Rate limited")),
-                    rubrics = rubricSummaries,
+                    rubrics = RubricOptions.Loaded(rubricSummaries),
                     onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )
@@ -146,7 +147,7 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Success(fixtureReport),
-                    rubrics = rubricSummaries,
+                    rubrics = RubricOptions.Loaded(rubricSummaries),
                     onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )
@@ -163,7 +164,7 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Success(fixtureReport),
-                    rubrics = rubricSummaries,
+                    rubrics = RubricOptions.Loaded(rubricSummaries),
                     onAnalyze = { _, _ -> },
                     onAnalyzeAgain = { calls++ },
                 )
@@ -182,7 +183,7 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = state,
-                    rubrics = rubricSummaries,
+                    rubrics = RubricOptions.Loaded(rubricSummaries),
                     onAnalyze = { rubricId, subject ->
                         analyzeCalls += listOf(rubricId, subject)
                     },
@@ -224,7 +225,7 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Idle,
-                    rubrics = rubrics,
+                    rubrics = RubricOptions.Loaded(rubrics),
                     onAnalyze = { rubricId, _ -> calls += rubricId },
                     onAnalyzeAgain = {},
                 )
@@ -247,7 +248,10 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Idle,
-                    rubrics = listOf(testRubric("empty", updatedAtEpochMillis = 5L, questionCount = 0).summary()) + rubricSummaries,
+                    rubrics =
+                        RubricOptions.Loaded(
+                            listOf(testRubric("empty", updatedAtEpochMillis = 5L, questionCount = 0).summary()) + rubricSummaries,
+                        ),
                     onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )

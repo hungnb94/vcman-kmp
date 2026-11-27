@@ -35,9 +35,11 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tekome.vcman.presentation.RubricOptions
 import com.tekome.vcman.presentation.RubricSummary
 import org.jetbrains.compose.resources.stringResource
 import vcman.sharedui.generated.resources.Res
+import vcman.sharedui.generated.resources.rubric_list_load_failed
 import vcman.sharedui.generated.resources.setup_analyze
 import vcman.sharedui.generated.resources.setup_manage_rubrics
 import vcman.sharedui.generated.resources.setup_no_rubrics
@@ -60,6 +62,7 @@ internal object SetupScreenTags {
     const val RUBRIC_PICKER = "setup_rubric_picker"
     const val NO_RUBRICS = "setup_no_rubrics"
     const val RUBRICS_LOADING = "setup_rubrics_loading"
+    const val RUBRICS_LOAD_FAILED = "setup_rubrics_load_failed"
     const val MANAGE_RUBRICS = "setup_manage_rubrics"
     const val RUBRIC_NO_QUESTIONS = "setup_rubric_no_questions"
     const val SUBJECT = "setup_subject"
@@ -76,14 +79,14 @@ fun SetupScreen(
     modifier: Modifier = Modifier,
     input: SetupInput,
     onInputChange: (SetupInput) -> Unit,
-    rubrics: List<RubricSummary>?,
+    rubrics: RubricOptions,
     loading: Boolean,
     error: String?,
     onAnalyze: (rubricId: String, subject: String) -> Unit,
     onOpenSettings: () -> Unit,
     onManageRubrics: () -> Unit,
 ) {
-    val selected = rubrics?.let { input.selectedRubric(it) }
+    val selected = (rubrics as? RubricOptions.Loaded)?.let { input.selectedRubric(it.rubrics) }
     Column(
         modifier =
             modifier
@@ -100,8 +103,8 @@ fun SetupScreen(
                 Text(stringResource(Res.string.setup_open_settings))
             }
         }
-        when {
-            rubrics == null ->
+        when (rubrics) {
+            RubricOptions.Loading ->
                 CircularProgressIndicator(
                     modifier =
                         Modifier
@@ -109,18 +112,26 @@ fun SetupScreen(
                             .testTag(SetupScreenTags.RUBRICS_LOADING),
                 )
 
-            selected == null ->
+            RubricOptions.LoadFailed ->
                 Text(
-                    text = stringResource(Res.string.setup_no_rubrics),
-                    modifier = Modifier.testTag(SetupScreenTags.NO_RUBRICS),
+                    text = stringResource(Res.string.rubric_list_load_failed),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag(SetupScreenTags.RUBRICS_LOAD_FAILED),
                 )
 
-            else ->
-                RubricPicker(
-                    rubrics = rubrics,
-                    selected = selected,
-                    onSelect = { onInputChange(input.copy(rubricId = it.id)) },
-                )
+            is RubricOptions.Loaded ->
+                if (selected == null) {
+                    Text(
+                        text = stringResource(Res.string.setup_no_rubrics),
+                        modifier = Modifier.testTag(SetupScreenTags.NO_RUBRICS),
+                    )
+                } else {
+                    RubricPicker(
+                        rubrics = rubrics.rubrics,
+                        selected = selected,
+                        onSelect = { onInputChange(input.copy(rubricId = it.id)) },
+                    )
+                }
         }
         OutlinedTextField(
             value = input.subject,
@@ -215,7 +226,10 @@ private fun SetupScreenPreview() {
         SetupScreen(
             input = SetupInput(subject = "Bitcoin"),
             onInputChange = {},
-            rubrics = listOf(RubricSummary(id = "demo", title = "Demo", questionCount = 3, updatedAtEpochMillis = 0L)),
+            rubrics =
+                RubricOptions.Loaded(
+                    listOf(RubricSummary(id = "demo", title = "Demo", questionCount = 3, updatedAtEpochMillis = 0L)),
+                ),
             loading = false,
             error = "Vi du thong bao loi",
             onAnalyze = { _, _ -> },
