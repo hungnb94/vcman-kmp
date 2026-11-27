@@ -1,10 +1,5 @@
 package com.tekome.vcman.domain
 
-data class RubricInput(
-    val title: String,
-    val text: String,
-)
-
 data class QuestionScoreResult(
     val id: String,
     val label: String,

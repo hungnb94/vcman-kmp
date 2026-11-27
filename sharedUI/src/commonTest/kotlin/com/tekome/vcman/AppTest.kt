@@ -25,7 +25,7 @@ import com.tekome.vcman.data.LlmRequestConfig
 import com.tekome.vcman.data.ScoreAnalysisService
 import com.tekome.vcman.domain.LanguageTag
 import com.tekome.vcman.domain.ProjectScoreReport
-import com.tekome.vcman.domain.RubricInput
+import com.tekome.vcman.domain.Rubric
 import com.tekome.vcman.presentation.AnalysisFailure
 import com.tekome.vcman.presentation.AnalysisUiState
 import com.tekome.vcman.presentation.ScoreAnalysisViewModel
@@ -34,6 +34,7 @@ import com.tekome.vcman.ui.ComposeUiTestRunner
 import com.tekome.vcman.ui.ScoreReportScreenTags
 import com.tekome.vcman.ui.SettingsScreenTags
 import com.tekome.vcman.ui.SetupScreenTags
+import com.tekome.vcman.ui.pickRubric
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.test.Test
@@ -47,6 +48,16 @@ private val fixtureReport =
         sections = emptyList(),
         generatedAtEpochMillis = 0L,
     )
+
+private val olderRubric = testRubric("older", title = "Older", updatedAtEpochMillis = 1L)
+private val newestRubric = testRubric("newest", title = "Newest", updatedAtEpochMillis = 2L)
+private val rubricSummaries = listOf(olderRubric.summary(), newestRubric.summary())
+
+@OptIn(ExperimentalTestApi::class)
+private fun androidx.compose.ui.test.ComposeUiTest.assertPickerShows(title: String) {
+    onNodeWithTag(SetupScreenTags.RUBRIC_PICKER)
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(title)))
+}
 
 class AnalysisUiStateProjectionTest {
     private data class Expected(
@@ -80,18 +91,18 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Idle,
-                    onAnalyze = { title, text, subject -> calls += listOf(title, text, subject) },
+                    rubrics = rubricSummaries,
+                    onAnalyze = { rubricId, subject -> calls += listOf(rubricId, subject) },
                     onAnalyzeAgain = {},
                 )
             }
 
-            onNodeWithTag(SetupScreenTags.RUBRIC_TITLE).performTextInput("T")
             onNodeWithTag(SetupScreenTags.SUBJECT).performTextInput("Bitcoin")
             onNodeWithTag(SetupScreenTags.ANALYZE).performScrollTo().performClick()
             waitForIdle()
 
             assertEquals(1, calls.size)
-            assertEquals(listOf("T", "", "Bitcoin"), calls.single())
+            assertEquals(listOf(newestRubric.id, "Bitcoin"), calls.single())
             onNodeWithTag(SetupScreenTags.LOADING).assertDoesNotExist()
             onNodeWithTag(SetupScreenTags.ERROR).assertDoesNotExist()
         }
@@ -102,7 +113,8 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Loading,
-                    onAnalyze = { _, _, _ -> },
+                    rubrics = rubricSummaries,
+                    onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )
             }
@@ -117,7 +129,8 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Error(AnalysisFailure.AmbiguousSubject("Rate limited")),
-                    onAnalyze = { _, _, _ -> },
+                    rubrics = rubricSummaries,
+                    onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )
             }
@@ -133,7 +146,8 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Success(fixtureReport),
-                    onAnalyze = { _, _, _ -> },
+                    rubrics = rubricSummaries,
+                    onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )
             }
@@ -149,7 +163,8 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Success(fixtureReport),
-                    onAnalyze = { _, _, _ -> },
+                    rubrics = rubricSummaries,
+                    onAnalyze = { _, _ -> },
                     onAnalyzeAgain = { calls++ },
                 )
             }
@@ -167,15 +182,15 @@ class AppContentTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = state,
-                    onAnalyze = { title, text, subject ->
-                        analyzeCalls += listOf(title, text, subject)
+                    rubrics = rubricSummaries,
+                    onAnalyze = { rubricId, subject ->
+                        analyzeCalls += listOf(rubricId, subject)
                     },
                     onAnalyzeAgain = { state = AnalysisUiState.Idle },
                 )
             }
 
-            onNodeWithTag(SetupScreenTags.RUBRIC_TITLE).performTextInput("T")
-            onNodeWithTag(SetupScreenTags.RUBRIC_TEXT).performTextInput("Body")
+            pickRubric(olderRubric.id)
             onNodeWithTag(SetupScreenTags.SUBJECT).performTextInput("Bitcoin")
 
             state = AnalysisUiState.Loading
@@ -191,17 +206,62 @@ class AppContentTest : ComposeUiTestRunner() {
             onNodeWithTag(ScoreReportScreenTags.ANALYZE_AGAIN).performScrollTo().performClick()
             waitForIdle()
 
-            onNodeWithTag(SetupScreenTags.RUBRIC_TITLE)
-                .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("T")))
+            assertPickerShows("Older")
             onNodeWithTag(SetupScreenTags.SUBJECT)
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("Bitcoin")))
 
             onNodeWithTag(SetupScreenTags.ANALYZE).performScrollTo().performClick()
             waitForIdle()
 
-            assertEquals(listOf("T", "Body", "Bitcoin"), analyzeCalls.single())
+            assertEquals(listOf(olderRubric.id, "Bitcoin"), analyzeCalls.single())
+        }
+
+    @Test
+    fun deletedRubricChoice_fallsBackToMostRecentlyUpdated() =
+        runComposeUiTest {
+            var rubrics by mutableStateOf(rubricSummaries)
+            val calls = mutableListOf<String>()
+            setContent {
+                AppContent(
+                    uiState = AnalysisUiState.Idle,
+                    rubrics = rubrics,
+                    onAnalyze = { rubricId, _ -> calls += rubricId },
+                    onAnalyzeAgain = {},
+                )
+            }
+            pickRubric(olderRubric.id)
+            assertPickerShows("Older")
+
+            rubrics = rubrics.filterNot { it.id == olderRubric.id }
+            waitForIdle()
+
+            assertPickerShows("Newest")
+            onNodeWithTag(SetupScreenTags.ANALYZE).performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(listOf(newestRubric.id), calls)
+        }
+
+    @Test
+    fun rubricWithoutQuestions_disablesAnalyze() =
+        runComposeUiTest {
+            setContent {
+                AppContent(
+                    uiState = AnalysisUiState.Idle,
+                    rubrics = listOf(testRubric("empty", updatedAtEpochMillis = 5L, questionCount = 0).summary()) + rubricSummaries,
+                    onAnalyze = { _, _ -> },
+                    onAnalyzeAgain = {},
+                )
+            }
+
+            onNodeWithTag(SetupScreenTags.ANALYZE).assertIsNotEnabled()
         }
 }
+
+private fun viewModelOf(
+    settings: InMemorySettingsRepository,
+    service: ScoreAnalysisService,
+    rubrics: InMemoryRubricRepository = InMemoryRubricRepository(listOf(olderRubric, newestRubric)),
+) = ScoreAnalysisViewModel(settings, rubrics, service)
 
 @Composable
 private fun AppWithSettings(
@@ -220,7 +280,7 @@ private fun AppWithSettings(
 class AppWiringTest : ComposeUiTestRunner() {
     private class NeverCalledService : ScoreAnalysisService {
         override suspend fun analyze(
-            rubric: RubricInput,
+            rubric: Rubric,
             subjectQuery: String,
             config: LlmRequestConfig,
             outputLanguage: LanguageTag,
@@ -233,7 +293,7 @@ class AppWiringTest : ComposeUiTestRunner() {
         private val deferred: CompletableDeferred<Result<ProjectScoreReport>>,
     ) : ScoreAnalysisService {
         override suspend fun analyze(
-            rubric: RubricInput,
+            rubric: Rubric,
             subjectQuery: String,
             config: LlmRequestConfig,
             outputLanguage: LanguageTag,
@@ -249,20 +309,19 @@ class AppWiringTest : ComposeUiTestRunner() {
         private var callIndex = 0
 
         override suspend fun analyze(
-            rubric: RubricInput,
+            rubric: Rubric,
             subjectQuery: String,
             config: LlmRequestConfig,
             outputLanguage: LanguageTag,
         ): Result<ProjectScoreReport> {
-            calls += listOf(rubric.title, rubric.text, subjectQuery)
+            calls += listOf(rubric.id, subjectQuery)
             configs += config
             return results[callIndex++].await()
         }
     }
 
     private fun androidx.compose.ui.test.ComposeUiTest.fillRubric() {
-        onNodeWithTag(SetupScreenTags.RUBRIC_TITLE).performTextInput("T")
-        onNodeWithTag(SetupScreenTags.RUBRIC_TEXT).performTextInput("Body")
+        pickRubric(olderRubric.id)
         onNodeWithTag(SetupScreenTags.SUBJECT).performTextInput("Bitcoin")
     }
 
@@ -271,7 +330,7 @@ class AppWiringTest : ComposeUiTestRunner() {
         runComposeUiTest {
             val repository = InMemorySettingsRepository(configuredSettings())
             setContent {
-                AppWithSettings(repository, ScoreAnalysisViewModel(repository, NeverCalledService()))
+                AppWithSettings(repository, viewModelOf(repository, NeverCalledService()))
             }
 
             onNodeWithTag(SetupScreenTags.ANALYZE).performScrollTo().performClick()
@@ -285,7 +344,7 @@ class AppWiringTest : ComposeUiTestRunner() {
         runComposeUiTest {
             val repository = InMemorySettingsRepository(settings = null)
             setContent {
-                AppWithSettings(repository, ScoreAnalysisViewModel(repository, NeverCalledService()))
+                AppWithSettings(repository, viewModelOf(repository, NeverCalledService()))
             }
 
             fillRubric()
@@ -302,7 +361,7 @@ class AppWiringTest : ComposeUiTestRunner() {
             val deferred = CompletableDeferred<Result<ProjectScoreReport>>()
             val repository = InMemorySettingsRepository(configuredSettings())
             setContent {
-                AppWithSettings(repository, ScoreAnalysisViewModel(repository, DeferredService(deferred)))
+                AppWithSettings(repository, viewModelOf(repository, DeferredService(deferred)))
             }
 
             fillRubric()
@@ -327,7 +386,7 @@ class AppWiringTest : ComposeUiTestRunner() {
             val service = RecordingService(listOf(firstResult, secondResult))
             val repository = InMemorySettingsRepository(configuredSettings())
             setContent {
-                AppWithSettings(repository, ScoreAnalysisViewModel(repository, service))
+                AppWithSettings(repository, viewModelOf(repository, service))
             }
 
             fillRubric()
@@ -357,7 +416,7 @@ class AppWiringTest : ComposeUiTestRunner() {
 
             assertEquals(2, service.calls.size)
             assertEquals(service.calls[0], service.calls[1])
-            assertEquals(listOf("T", "Body", "Bitcoin"), service.calls[0])
+            assertEquals(listOf(olderRubric.id, "Bitcoin"), service.calls[0])
         }
 
     @Test
@@ -366,7 +425,7 @@ class AppWiringTest : ComposeUiTestRunner() {
             val repository = InMemorySettingsRepository()
             val service = RecordingService(emptyList())
             setContent {
-                AppWithSettings(repository, ScoreAnalysisViewModel(repository, service))
+                AppWithSettings(repository, viewModelOf(repository, service))
             }
 
             fillRubric()
@@ -383,7 +442,7 @@ class AppWiringTest : ComposeUiTestRunner() {
         runComposeUiTest {
             val repository = InMemorySettingsRepository()
             setContent {
-                AppWithSettings(repository, ScoreAnalysisViewModel(repository, RecordingService(emptyList())))
+                AppWithSettings(repository, viewModelOf(repository, RecordingService(emptyList())))
             }
             fillRubric()
             onNodeWithTag(SetupScreenTags.ANALYZE).performScrollTo().performClick()
@@ -403,7 +462,7 @@ class AppWiringTest : ComposeUiTestRunner() {
         runComposeUiTest {
             val repository = InMemorySettingsRepository()
             setContent {
-                AppWithSettings(repository, ScoreAnalysisViewModel(repository, NeverCalledService()))
+                AppWithSettings(repository, viewModelOf(repository, NeverCalledService()))
             }
             fillRubric()
 
@@ -415,10 +474,37 @@ class AppWiringTest : ComposeUiTestRunner() {
             onNodeWithTag(SettingsScreenTags.BACK).performClick()
             waitForIdle()
 
-            onNodeWithTag(SetupScreenTags.RUBRIC_TITLE)
-                .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("T")))
+            assertPickerShows("Older")
             onNodeWithTag(SetupScreenTags.SUBJECT)
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("Bitcoin")))
+        }
+
+    @Test
+    fun picker_listsRubricsFromRepository_newestSelected() =
+        runComposeUiTest {
+            val repository = InMemorySettingsRepository(configuredSettings())
+            setContent {
+                AppWithSettings(repository, viewModelOf(repository, NeverCalledService()))
+            }
+            waitForIdle()
+
+            assertPickerShows("Newest")
+            onNodeWithTag(SetupScreenTags.RUBRIC_PICKER).performClick()
+            waitForIdle()
+            onNodeWithTag(SetupScreenTags.rubricOption(olderRubric.id)).assertExists()
+        }
+
+    @Test
+    fun noStoredRubrics_showsEmptyState() =
+        runComposeUiTest {
+            val repository = InMemorySettingsRepository(configuredSettings())
+            setContent {
+                AppWithSettings(repository, viewModelOf(repository, NeverCalledService(), InMemoryRubricRepository()))
+            }
+            waitForIdle()
+
+            onNodeWithTag(SetupScreenTags.NO_RUBRICS).assertExists()
+            onNodeWithTag(SetupScreenTags.ANALYZE).assertIsNotEnabled()
         }
 
     @Test
@@ -428,7 +514,7 @@ class AppWiringTest : ComposeUiTestRunner() {
             val service = RecordingService(listOf(result))
             val repository = InMemorySettingsRepository()
             setContent {
-                AppWithSettings(repository, ScoreAnalysisViewModel(repository, service))
+                AppWithSettings(repository, viewModelOf(repository, service))
             }
             fillRubric()
 
@@ -458,7 +544,7 @@ class AppWiringTest : ComposeUiTestRunner() {
         runComposeUiTest {
             val repository = InMemorySettingsRepository()
             setContent {
-                AppWithSettings(repository, ScoreAnalysisViewModel(repository, NeverCalledService()))
+                AppWithSettings(repository, viewModelOf(repository, NeverCalledService()))
             }
 
             onNodeWithTag(SetupScreenTags.OPEN_SETTINGS).performClick()

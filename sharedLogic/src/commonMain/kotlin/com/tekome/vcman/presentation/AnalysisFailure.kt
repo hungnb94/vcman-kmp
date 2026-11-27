@@ -4,8 +4,8 @@ import com.tekome.vcman.data.AnalysisError
 import com.tekome.vcman.data.AnalysisException
 
 enum class RequiredFieldId {
-    RubricTitle,
-    RubricText,
+    /** The selected rubric has no questions to score. */
+    RubricQuestions,
     Subject,
 }
 
@@ -13,6 +13,9 @@ sealed interface AnalysisFailure {
     data class MissingFields(
         val fields: List<RequiredFieldId>,
     ) : AnalysisFailure
+
+    /** The selected rubric was deleted before the analysis could load it. */
+    data object RubricNotFound : AnalysisFailure
 
     /** No usable saved LLM settings; the UI points the user to Settings. */
     data object NotConfigured : AnalysisFailure

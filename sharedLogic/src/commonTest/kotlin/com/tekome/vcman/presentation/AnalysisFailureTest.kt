@@ -13,8 +13,8 @@ class AnalysisFailureTest {
     fun missingFieldsFailure_allFilledReturnsNull() {
         val fields =
             listOf(
-                RequiredField(RequiredFieldId.RubricTitle, "Title"),
-                RequiredField(RequiredFieldId.RubricText, "secret text"),
+                RequiredField(RequiredFieldId.RubricQuestions, "3"),
+                RequiredField(RequiredFieldId.Subject, "secret text"),
             )
 
         assertNull(missingFieldsFailure(fields))
@@ -24,15 +24,15 @@ class AnalysisFailureTest {
     fun missingFieldsFailure_blankFieldsListedInTableOrderAsIds() {
         val fields =
             listOf(
-                RequiredField(RequiredFieldId.RubricTitle, "T"),
+                RequiredField(RequiredFieldId.RubricQuestions, "T"),
                 RequiredField(RequiredFieldId.Subject, "   "),
-                RequiredField(RequiredFieldId.RubricText, "\t"),
+                RequiredField(RequiredFieldId.RubricQuestions, "\t"),
             )
 
         val failure = missingFieldsFailure(fields)
 
         assertEquals(
-            AnalysisFailure.MissingFields(listOf(RequiredFieldId.Subject, RequiredFieldId.RubricText)),
+            AnalysisFailure.MissingFields(listOf(RequiredFieldId.Subject, RequiredFieldId.RubricQuestions)),
             failure,
         )
     }
@@ -46,10 +46,10 @@ class AnalysisFailureTest {
 
     @Test
     fun requiredField_toStringDoesNotExposeValue() {
-        val field = RequiredField(RequiredFieldId.RubricText, "sk-super-secret")
+        val field = RequiredField(RequiredFieldId.Subject, "sk-super-secret")
 
         assertFalse("sk-super-secret" in field.toString())
-        assertTrue("RubricText" in field.toString())
+        assertTrue("Subject" in field.toString())
     }
 
     @Test

@@ -1,7 +1,9 @@
 package com.tekome.vcman.data
 
 import com.tekome.vcman.domain.LanguageTag
-import com.tekome.vcman.domain.RubricInput
+import com.tekome.vcman.domain.Rubric
+import com.tekome.vcman.domain.RubricQuestion
+import com.tekome.vcman.domain.RubricSection
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -17,12 +19,19 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 class KoogScoreAnalysisServiceTest {
-    private val rubric = RubricInput(title = "Rubric", text = "Text")
+    private val rubric =
+        Rubric(
+            id = "r1",
+            title = "Rubric",
+            description = "",
+            sections = listOf(RubricSection("s1", "Team", listOf(RubricQuestion("q1", "Founder", 2.0, "")))),
+            updatedAtEpochMillis = 0L,
+        )
 
     private val fakePromptBuilder =
         object : PromptBuilder {
             override fun buildSystemPrompt(
-                rubric: RubricInput,
+                rubric: Rubric,
                 webSearchAvailable: Boolean,
             ): String = "SYSTEM:${rubric.title}:search=$webSearchAvailable"
 
@@ -34,10 +43,8 @@ class KoogScoreAnalysisServiceTest {
 
     private val validEnvelope =
         """
-        {"subjectName":"Acme","overallSummary":"Great fit","sections":[
-          {"name":"Team","questions":[
-            {"id":"q1","label":"Founder","weight":2.0,"rawScore":8.0,"comment":"Strong","sourceUrl":"https://example.com"}
-          ]}
+        {"subjectName":"Acme","overallSummary":"Great fit","scores":[
+          {"id":"q1","rawScore":8.0,"comment":"Strong","sourceUrl":"https://example.com"}
         ]}
         """.trimIndent()
 
@@ -75,13 +82,27 @@ class KoogScoreAnalysisServiceTest {
                     .questions
                     .single()
             assertEquals("q1", question.id)
+            assertEquals("Founder", question.label)
+            assertEquals(2.0, question.weight)
+            assertEquals(8.0, question.rawScore)
             assertEquals("https://example.com", question.sourceUrl)
         }
 
     @Test
-    fun analyze_emptySectionsReturnsAmbiguousSubject() =
+    fun analyze_missingRubricQuestionReturnsInvalidResponse() =
         runTest {
-            val raw = """{"subjectName":"X","overallSummary":"Ambiguous: Foo Inc vs Foo Corp","sections":[]}"""
+            val raw = """{"subjectName":"Acme","overallSummary":"S","scores":[{"id":"other","rawScore":5.0,"comment":"c"}]}"""
+            val service = serviceWith({ LlmChat { _, _, _ -> raw } })
+
+            val result = service.analyze(rubric, "Acme", requestConfig(), LanguageTag.Default)
+
+            assertIs<AnalysisError.InvalidResponse>(assertIs<AnalysisException>(result.exceptionOrNull()).error)
+        }
+
+    @Test
+    fun analyze_emptyScoresReturnsAmbiguousSubject() =
+        runTest {
+            val raw = """{"subjectName":"X","overallSummary":"Ambiguous: Foo Inc vs Foo Corp","scores":[]}"""
             val chat = LlmChat { _, _, _ -> raw }
             val service = serviceWith({ chat })
 
