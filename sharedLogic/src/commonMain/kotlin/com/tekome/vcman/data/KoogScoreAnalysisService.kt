@@ -45,7 +45,7 @@ class KoogScoreAnalysisService internal constructor(
             // The agent may swallow a tool error and still answer; a refused key must not pass silently.
             search?.rejection?.let { throw it }
             RubricScoreReconciler
-                .reconcile(rubric, decodeScoreReport(raw), nowMillis())
+                .reconcile(rubric, decodeScoreEnvelope(raw), nowMillis())
                 .getOrThrow()
                 .copy(webSearchSkipped = search?.skipped == true)
         }
