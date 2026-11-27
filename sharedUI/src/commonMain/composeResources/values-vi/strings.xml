@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="setup_rubric_title_label">Tiêu đề rubric</string>
-    <string name="setup_rubric_text_label">Nội dung rubric</string>
-    <string name="setup_load_sample">Tải rubric mẫu</string>
+    <string name="setup_rubric_label">Rubric</string>
+    <string name="setup_no_rubrics">Chưa có rubric nào.</string>
+    <string name="setup_rubric_no_questions">Rubric này chưa có câu hỏi nào.</string>
+    <string name="required_rubric_questions">Câu hỏi của rubric</string>
     <string name="setup_subject_label">Dự án / công ty / coin</string>
     <string name="setup_open_settings">Cài đặt</string>
     <string name="setup_analyze">Phân tích</string>
@@ -27,6 +28,7 @@
     <string name="error_web_search_key_rejected">Firecrawl đã từ chối khóa tìm kiếm web. Hãy kiểm tra lại trong Cài đặt.</string>
     <string name="error_web_search_no_credits">Tài khoản Firecrawl đã hết credit. Hãy nạp thêm, hoặc xóa khóa trong Cài đặt để phân tích không dùng tìm kiếm web.</string>
     <string name="error_not_configured">Chưa cấu hình kết nối AI. Mở Cài đặt để hoàn tất cấu hình.</string>
+    <string name="error_rubric_not_found">Rubric đã chọn không còn tồn tại. Hãy chọn rubric khác.</string>
     <string name="settings_title">Cài đặt</string>
     <string name="settings_back">Quay lại</string>
     <string name="settings_provider_label">Nhà cung cấp</string>

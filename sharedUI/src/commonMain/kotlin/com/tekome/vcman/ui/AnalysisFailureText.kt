@@ -12,11 +12,11 @@ import vcman.sharedui.generated.resources.error_invalid_response
 import vcman.sharedui.generated.resources.error_missing_fields
 import vcman.sharedui.generated.resources.error_network
 import vcman.sharedui.generated.resources.error_not_configured
+import vcman.sharedui.generated.resources.error_rubric_not_found
 import vcman.sharedui.generated.resources.error_unexpected
 import vcman.sharedui.generated.resources.error_web_search_key_rejected
 import vcman.sharedui.generated.resources.error_web_search_no_credits
-import vcman.sharedui.generated.resources.setup_rubric_text_label
-import vcman.sharedui.generated.resources.setup_rubric_title_label
+import vcman.sharedui.generated.resources.required_rubric_questions
 import vcman.sharedui.generated.resources.setup_subject_label
 
 @Composable
@@ -24,6 +24,8 @@ internal fun AnalysisFailure.asText(): String =
     when (this) {
         is AnalysisFailure.MissingFields ->
             stringResource(Res.string.error_missing_fields, fields.map { it.label() }.joinToString(", "))
+
+        AnalysisFailure.RubricNotFound -> stringResource(Res.string.error_rubric_not_found)
 
         AnalysisFailure.NotConfigured -> stringResource(Res.string.error_not_configured)
 
@@ -52,8 +54,7 @@ private const val HTTP_PAYMENT_REQUIRED = 402
 internal fun RequiredFieldId.label(): String =
     stringResource(
         when (this) {
-            RequiredFieldId.RubricTitle -> Res.string.setup_rubric_title_label
-            RequiredFieldId.RubricText -> Res.string.setup_rubric_text_label
+            RequiredFieldId.RubricQuestions -> Res.string.required_rubric_questions
             RequiredFieldId.Subject -> Res.string.setup_subject_label
         },
     )

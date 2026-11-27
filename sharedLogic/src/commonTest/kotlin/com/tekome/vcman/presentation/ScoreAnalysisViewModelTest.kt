@@ -9,13 +9,16 @@ import com.tekome.vcman.data.ApiKey
 import com.tekome.vcman.data.LlmProviderType
 import com.tekome.vcman.data.LlmRequestConfig
 import com.tekome.vcman.data.ScoreAnalysisService
+import com.tekome.vcman.data.rubric.FakeRubricRepository
+import com.tekome.vcman.data.testRubric
 import com.tekome.vcman.data.validSettings
 import com.tekome.vcman.domain.LanguageTag
 import com.tekome.vcman.domain.ProjectScoreReport
-import com.tekome.vcman.domain.RubricInput
+import com.tekome.vcman.domain.Rubric
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -39,7 +42,7 @@ class ScoreAnalysisViewModelTest {
     ) : ScoreAnalysisService {
         var calls = 0
             private set
-        var lastRubric: RubricInput? = null
+        var lastRubric: Rubric? = null
             private set
         var lastSubjectQuery: String? = null
             private set
@@ -49,7 +52,7 @@ class ScoreAnalysisViewModelTest {
             private set
 
         override suspend fun analyze(
-            rubric: RubricInput,
+            rubric: Rubric,
             subjectQuery: String,
             config: LlmRequestConfig,
             outputLanguage: LanguageTag,
@@ -74,6 +77,12 @@ class ScoreAnalysisViewModelTest {
             generatedAtEpochMillis = 1L,
         )
 
+    private fun viewModel(
+        settings: FakeSettingsRepository = FakeSettingsRepository(validSettings()),
+        service: ScoreAnalysisService = FakeScoreAnalysisService(),
+        rubrics: FakeRubricRepository = FakeRubricRepository(listOf(testRubric)),
+    ) = ScoreAnalysisViewModel(settings, rubrics, service)
+
     @BeforeTest
     fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
@@ -82,60 +91,107 @@ class ScoreAnalysisViewModelTest {
 
     @Test
     fun uiState_initialValueIsIdle() {
-        val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = FakeScoreAnalysisService())
+        val vm = viewModel(FakeSettingsRepository(validSettings()), FakeScoreAnalysisService())
 
         assertEquals(AnalysisUiState.Idle, vm.uiState.value)
     }
 
     @Test
-    fun analyze_anyBlankFieldEmitsErrorWithoutCallingService() =
+    fun analyze_blankSubjectEmitsErrorWithoutCallingService() =
         runTest {
             val blankVariants = listOf("", "   ", "\t")
             for (blank in blankVariants) {
                 val service = FakeScoreAnalysisService()
-                val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = service)
+                val vm = viewModel(service = service)
 
-                vm.analyze(blank, "Rubric text", "Acme", VI)
+                vm.analyze(testRubric.id, blank, VI)
 
                 val state = assertIs<AnalysisUiState.Error>(vm.uiState.value)
                 assertEquals(0, service.calls)
-                assertEquals(
-                    AnalysisFailure.MissingFields(listOf(RequiredFieldId.RubricTitle)),
-                    state.failure,
-                )
+                assertEquals(AnalysisFailure.MissingFields(listOf(RequiredFieldId.Subject)), state.failure)
                 assertFalse("sk-valid-key" in state.toString())
             }
         }
 
     @Test
-    fun analyze_allFieldsBlankListsEveryMissingField() =
+    fun analyze_unknownRubricEmitsRubricNotFoundWithoutCallingService() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = service)
+            val vm = viewModel(service = service)
 
-            vm.analyze("", "  ", "", VI)
+            vm.analyze("deleted-rubric", "Acme", VI)
 
-            val state = assertIs<AnalysisUiState.Error>(vm.uiState.value)
+            assertEquals(AnalysisUiState.Error(AnalysisFailure.RubricNotFound), vm.uiState.value)
+            assertEquals(0, service.calls)
+        }
+
+    @Test
+    fun analyze_rubricWithoutQuestionsDoesNotRun() =
+        runTest {
+            val service = FakeScoreAnalysisService()
+            val empty = testRubric.copy(id = "empty", sections = testRubric.sections.map { it.copy(questions = emptyList()) })
+            val vm = viewModel(service = service, rubrics = FakeRubricRepository(listOf(empty)))
+
+            vm.analyze("empty", "Acme", VI)
+
             assertEquals(
-                AnalysisFailure.MissingFields(
-                    listOf(
-                        RequiredFieldId.RubricTitle,
-                        RequiredFieldId.RubricText,
-                        RequiredFieldId.Subject,
-                    ),
-                ),
-                state.failure,
+                AnalysisUiState.Error(AnalysisFailure.MissingFields(listOf(RequiredFieldId.RubricQuestions))),
+                vm.uiState.value,
             )
             assertEquals(0, service.calls)
+        }
+
+    @Test
+    fun analyze_rubricEditedAfterSelectionIsReadAtAnalyzeTime() =
+        runTest {
+            val service = FakeScoreAnalysisService()
+            val rubrics = FakeRubricRepository(listOf(testRubric))
+            val vm = viewModel(service = service, rubrics = rubrics)
+            val edited = testRubric.copy(title = "Edited")
+            rubrics.save(edited)
+
+            vm.analyze(testRubric.id, "Acme", VI)
+
+            assertEquals(edited, service.lastRubric)
+        }
+
+    @Test
+    fun rubrics_exposesSummariesNewestFirst() =
+        runTest {
+            val older = testRubric.copy(id = "older", title = "Older", updatedAtEpochMillis = 1L)
+            val empty = testRubric.copy(id = "empty", title = "Empty", sections = emptyList(), updatedAtEpochMillis = 20L)
+            val vm = viewModel(rubrics = FakeRubricRepository(listOf(older, testRubric, empty)))
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.rubrics.collect {} }
+
+            assertEquals(
+                listOf(
+                    RubricSummary("empty", "Empty", questionCount = 0, updatedAtEpochMillis = 20L),
+                    RubricSummary(testRubric.id, testRubric.title, questionCount = 3, updatedAtEpochMillis = 10L),
+                    RubricSummary("older", "Older", questionCount = 3, updatedAtEpochMillis = 1L),
+                ),
+                vm.rubrics.value,
+            )
+        }
+
+    @Test
+    fun rubrics_followsRepositoryChanges() =
+        runTest {
+            val rubrics = FakeRubricRepository(listOf(testRubric))
+            val vm = viewModel(rubrics = rubrics)
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.rubrics.collect {} }
+
+            rubrics.delete(testRubric.id)
+
+            assertEquals(emptyList(), vm.rubrics.value)
         }
 
     @Test
     fun analyze_validInputEmitsLoadingSynchronously() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = service)
+            val vm = viewModel(FakeSettingsRepository(validSettings()), service)
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
 
             assertEquals(AnalysisUiState.Loading, vm.uiState.value)
             assertEquals(1, service.calls)
@@ -147,11 +203,11 @@ class ScoreAnalysisViewModelTest {
             for (providerType in LlmProviderType.entries) {
                 val service = FakeScoreAnalysisService()
                 val saved = validSettings(providerType, key = "sk-${providerType.id}")
-                val vm = ScoreAnalysisViewModel(FakeSettingsRepository(saved), service = service)
+                val vm = viewModel(FakeSettingsRepository(saved), service)
 
-                vm.analyze("Title", "Rubric text", "Acme", VI)
+                vm.analyze(testRubric.id, "Acme", VI)
 
-                assertEquals(RubricInput(title = "Title", text = "Rubric text"), service.lastRubric)
+                assertEquals(testRubric, service.lastRubric)
                 assertEquals("Acme", service.lastSubjectQuery)
                 assertEquals(VI, service.lastOutputLanguage)
                 val config = service.lastConfig
@@ -165,9 +221,9 @@ class ScoreAnalysisViewModelTest {
         runTest {
             val service = FakeScoreAnalysisService()
             val repository = FakeSettingsRepository(validSettings(), webSearch = WebSearchSettings(ApiKey("fc-saved")))
-            val vm = ScoreAnalysisViewModel(repository, service = service)
+            val vm = viewModel(repository, service)
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
 
             val searchTool = assertIs<WebSearchToolConfig.Firecrawl>(service.lastConfig?.searchTool)
             assertEquals(ApiKey("fc-saved"), searchTool.apiKey)
@@ -178,10 +234,10 @@ class ScoreAnalysisViewModelTest {
         runTest {
             val service = FakeScoreAnalysisService()
             val repository = FakeSettingsRepository(validSettings())
-            val vm = ScoreAnalysisViewModel(repository, service = service)
+            val vm = viewModel(repository, service)
             repository.webSearch = WebSearchSettings(ApiKey("fc-later"))
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
 
             assertIs<WebSearchToolConfig.Firecrawl>(service.lastConfig?.searchTool)
         }
@@ -190,9 +246,9 @@ class ScoreAnalysisViewModelTest {
     fun analyze_noSavedSettingsEmitsNotConfiguredWithoutCallingService() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(settings = null), service = service)
+            val vm = viewModel(FakeSettingsRepository(settings = null), service)
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
 
             assertEquals(AnalysisUiState.Error(AnalysisFailure.NotConfigured), vm.uiState.value)
             assertEquals(0, service.calls)
@@ -203,9 +259,9 @@ class ScoreAnalysisViewModelTest {
         runTest {
             val service = FakeScoreAnalysisService()
             val blankKey = validSettings(key = "  ")
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(blankKey), service = service)
+            val vm = viewModel(FakeSettingsRepository(blankKey), service)
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
 
             assertEquals(AnalysisUiState.Error(AnalysisFailure.NotConfigured), vm.uiState.value)
             assertEquals(0, service.calls)
@@ -215,9 +271,9 @@ class ScoreAnalysisViewModelTest {
     fun analyze_repositoryFailureEmitsUnexpected() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings(), failOnLoad = true), service = service)
+            val vm = viewModel(FakeSettingsRepository(validSettings(), failOnLoad = true), service)
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
 
             assertEquals(AnalysisUiState.Error(AnalysisFailure.Unexpected), vm.uiState.value)
             assertEquals(0, service.calls)
@@ -227,10 +283,10 @@ class ScoreAnalysisViewModelTest {
     fun analyze_successResultEmitsSuccessWithSameReport() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = service)
+            val vm = viewModel(FakeSettingsRepository(validSettings()), service)
             val report = sampleReport()
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
             service.complete(Result.success(report))
 
             val state = assertIs<AnalysisUiState.Success>(vm.uiState.value)
@@ -241,9 +297,9 @@ class ScoreAnalysisViewModelTest {
     fun analyze_analysisExceptionFailureEmitsMappedError() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = service)
+            val vm = viewModel(FakeSettingsRepository(validSettings()), service)
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
             service.complete(Result.failure(AnalysisException(AnalysisError.Network)))
 
             val state = assertIs<AnalysisUiState.Error>(vm.uiState.value)
@@ -254,9 +310,9 @@ class ScoreAnalysisViewModelTest {
     fun analyze_unknownFailureEmitsFallbackError() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = service)
+            val vm = viewModel(FakeSettingsRepository(validSettings()), service)
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
             service.complete(Result.failure(IllegalStateException("apiKey=sk-123 boom")))
 
             val state = assertIs<AnalysisUiState.Error>(vm.uiState.value)
@@ -268,10 +324,10 @@ class ScoreAnalysisViewModelTest {
     fun analyze_whileLoadingIsNoOp() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = service)
+            val vm = viewModel(FakeSettingsRepository(validSettings()), service)
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
-            vm.analyze("Other title", "Other text", "Other", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
+            vm.analyze(testRubric.id, "Other", VI)
 
             assertEquals(AnalysisUiState.Loading, vm.uiState.value)
             assertEquals(1, service.calls)
@@ -281,9 +337,9 @@ class ScoreAnalysisViewModelTest {
     fun reset_duringLoadingCancelsJobSoLateResultCannotOverwriteIdle() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = service)
+            val vm = viewModel(FakeSettingsRepository(validSettings()), service)
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
             vm.reset()
             service.complete(Result.success(sampleReport()))
 
@@ -294,8 +350,8 @@ class ScoreAnalysisViewModelTest {
     fun reset_fromSuccessReturnsIdle() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = service)
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            val vm = viewModel(FakeSettingsRepository(validSettings()), service)
+            vm.analyze(testRubric.id, "Acme", VI)
             service.complete(Result.success(sampleReport()))
             assertIs<AnalysisUiState.Success>(vm.uiState.value)
 
@@ -307,8 +363,8 @@ class ScoreAnalysisViewModelTest {
     @Test
     fun reset_fromErrorReturnsIdle() =
         runTest {
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = FakeScoreAnalysisService())
-            vm.analyze("", "Rubric text", "Acme", VI)
+            val vm = viewModel(FakeSettingsRepository(validSettings()), FakeScoreAnalysisService())
+            vm.analyze(testRubric.id, "", VI)
             assertIs<AnalysisUiState.Error>(vm.uiState.value)
 
             vm.reset()
@@ -319,8 +375,8 @@ class ScoreAnalysisViewModelTest {
     @Test
     fun clearError_fromErrorReturnsIdle() =
         runTest {
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(settings = null), service = FakeScoreAnalysisService())
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            val vm = viewModel(FakeSettingsRepository(settings = null), FakeScoreAnalysisService())
+            vm.analyze(testRubric.id, "Acme", VI)
             assertEquals(AnalysisUiState.Error(AnalysisFailure.NotConfigured), vm.uiState.value)
 
             vm.clearError()
@@ -332,8 +388,8 @@ class ScoreAnalysisViewModelTest {
     fun clearError_whileLoadingKeepsRequestRunning() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = service)
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            val vm = viewModel(FakeSettingsRepository(validSettings()), service)
+            vm.analyze(testRubric.id, "Acme", VI)
 
             vm.clearError()
             assertEquals(AnalysisUiState.Loading, vm.uiState.value)
@@ -351,19 +407,19 @@ class ScoreAnalysisViewModelTest {
             val delegatingService =
                 object : ScoreAnalysisService {
                     override suspend fun analyze(
-                        rubric: RubricInput,
+                        rubric: Rubric,
                         subjectQuery: String,
                         config: LlmRequestConfig,
                         outputLanguage: LanguageTag,
                     ) = current.analyze(rubric, subjectQuery, config, outputLanguage)
                 }
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = delegatingService)
+            val vm = viewModel(FakeSettingsRepository(validSettings()), delegatingService)
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
             vm.reset()
             current = secondService
             secondService.complete(Result.success(sampleReport()))
-            vm.analyze("Title2", "Rubric text2", "Beta", VI)
+            vm.analyze(testRubric.id, "Beta", VI)
 
             assertIs<AnalysisUiState.Success>(vm.uiState.value)
             assertEquals(1, firstService.calls)
@@ -374,11 +430,11 @@ class ScoreAnalysisViewModelTest {
     fun analyze_afterErrorStartsNewRequest() =
         runTest {
             val service = FakeScoreAnalysisService()
-            val vm = ScoreAnalysisViewModel(FakeSettingsRepository(validSettings()), service = service)
-            vm.analyze("", "Rubric text", "Acme", VI)
+            val vm = viewModel(FakeSettingsRepository(validSettings()), service)
+            vm.analyze(testRubric.id, "", VI)
             assertIs<AnalysisUiState.Error>(vm.uiState.value)
 
-            vm.analyze("Title", "Rubric text", "Acme", VI)
+            vm.analyze(testRubric.id, "Acme", VI)
 
             assertEquals(AnalysisUiState.Loading, vm.uiState.value)
             assertEquals(1, service.calls)
