@@ -3,25 +3,25 @@ package com.tekome.vcman.data.rubric
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import kotlinx.cinterop.ExperimentalForeignApi
-import platform.Foundation.NSDocumentDirectory
+import platform.Foundation.NSApplicationSupportDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDomainMask
 
 internal fun createRubricDatabaseBuilder(): RoomDatabase.Builder<VcmanDatabase> =
-    Room.databaseBuilder(documentDirectory() + "/" + VcmanDatabase.FILE_NAME) {
+    Room.databaseBuilder(applicationSupportDirectory() + "/" + VcmanDatabase.FILE_NAME) {
         VcmanDatabaseConstructor.initialize()
     }
 
 @OptIn(ExperimentalForeignApi::class)
-private fun documentDirectory(): String {
+private fun applicationSupportDirectory(): String {
     val directory: NSURL? =
         NSFileManager.defaultManager.URLForDirectory(
-            directory = NSDocumentDirectory,
+            directory = NSApplicationSupportDirectory,
             inDomain = NSUserDomainMask,
             appropriateForURL = null,
-            create = false,
+            create = true,
             error = null,
         )
-    return requireNotNull(directory?.path) { "Document directory is unavailable" }
+    return requireNotNull(directory?.path) { "Application Support directory is unavailable" }
 }
