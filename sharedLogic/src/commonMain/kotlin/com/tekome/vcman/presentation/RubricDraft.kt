@@ -42,7 +42,7 @@ data class QuestionDraft(
                 .toDoubleOrNull()
                 ?.takeUnless { it.isNaN() }
 
-    internal fun errors(): List<RubricFieldError> =
+    fun errors(): List<RubricFieldError> =
         buildList {
             if (text.isBlank()) add(RubricFieldError.BlankQuestionText(id))
             val weight = weight
