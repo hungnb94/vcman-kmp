@@ -4,6 +4,7 @@ import com.tekome.vcman.data.rubric.FakeRubricRepository
 import com.tekome.vcman.data.rubric.RubricRepository
 import com.tekome.vcman.data.testRubric
 import com.tekome.vcman.domain.Rubric
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -79,6 +80,16 @@ class RubricListViewModelTest {
         }
 
     @Test
+    fun uiState_cancellationFromRepositoryIsNotReportedAsLoadFailed() =
+        runTest(dispatcher) {
+            val vm = RubricListViewModel(CancellingRubricRepository())
+            subscribe(vm)
+            runCurrent()
+
+            assertEquals(RubricListUiState.Loading, vm.uiState.value)
+        }
+
+    @Test
     fun delete_removesRubricFromRepositoryAndList() =
         runTest(dispatcher) {
             val repository = FakeRubricRepository(listOf(older, testRubric))
@@ -111,4 +122,8 @@ private class FailingRubricRepository : RubricRepository {
     override suspend fun save(rubric: Rubric) = error("write failed")
 
     override suspend fun delete(id: String) = error("write failed")
+}
+
+private class CancellingRubricRepository : RubricRepository by FakeRubricRepository() {
+    override fun observeAll(): Flow<List<Rubric>> = flow { throw CancellationException("observer cancelled") }
 }
