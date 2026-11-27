@@ -38,8 +38,9 @@ private fun StatefulSetupScreen(
     loading: Boolean,
     error: String?,
     onAnalyze: (rubricId: String, subject: String) -> Unit,
-    rubricList: List<RubricSummary> = rubrics,
+    rubricList: List<RubricSummary>? = rubrics,
     onOpenSettings: () -> Unit = {},
+    onManageRubrics: () -> Unit = {},
     initialInput: SetupInput = SetupInput(),
     onInputChange: (SetupInput) -> Unit = {},
 ) {
@@ -55,6 +56,7 @@ private fun StatefulSetupScreen(
         error = error,
         onAnalyze = onAnalyze,
         onOpenSettings = onOpenSettings,
+        onManageRubrics = onManageRubrics,
     )
 }
 
@@ -140,6 +142,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
                     error = null,
                     onAnalyze = { _, _ -> },
                     onOpenSettings = {},
+                    onManageRubrics = {},
                 )
             }
 
@@ -195,6 +198,38 @@ class SetupScreenTest : ComposeUiTestRunner() {
             onNodeWithTag(SetupScreenTags.NO_RUBRICS).assertExists()
             onNodeWithTag(SetupScreenTags.RUBRIC_PICKER).assertDoesNotExist()
             onNodeWithTag(SetupScreenTags.ANALYZE).assertIsNotEnabled()
+        }
+
+    @Test
+    fun rubricsNotLoadedYet_showsLoading_notEmptyState() =
+        runComposeUiTest {
+            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }, rubricList = null) }
+
+            onNodeWithTag(SetupScreenTags.RUBRICS_LOADING).assertExists()
+            onNodeWithTag(SetupScreenTags.NO_RUBRICS).assertDoesNotExist()
+            onNodeWithTag(SetupScreenTags.RUBRIC_PICKER).assertDoesNotExist()
+            onNodeWithTag(SetupScreenTags.ANALYZE).assertIsNotEnabled()
+        }
+
+    @Test
+    fun rubricsLoaded_hidesLoading() =
+        runComposeUiTest {
+            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }) }
+
+            onNodeWithTag(SetupScreenTags.RUBRICS_LOADING).assertDoesNotExist()
+        }
+
+    @Test
+    fun manageRubrics_invokesCallbackOnce() =
+        runComposeUiTest {
+            var opened = 0
+            setContent {
+                StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }, onManageRubrics = { opened++ })
+            }
+
+            onNodeWithTag(SetupScreenTags.MANAGE_RUBRICS).performClick()
+
+            assertEquals(1, opened)
         }
 
     @Test
@@ -300,6 +335,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
                     error = null,
                     onAnalyze = { _, _ -> },
                     onOpenSettings = {},
+                    onManageRubrics = {},
                 )
             }
 
@@ -326,6 +362,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
                     error = null,
                     onAnalyze = { _, _ -> },
                     onOpenSettings = {},
+                    onManageRubrics = {},
                 )
             }
 

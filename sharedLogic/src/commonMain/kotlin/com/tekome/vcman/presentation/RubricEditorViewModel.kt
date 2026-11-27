@@ -52,7 +52,8 @@ class RubricEditorViewModel(
     private val rubricRepository: RubricRepository,
     private val idGenerator: IdGenerator,
     private val clock: Clock,
-) : ViewModel() {
+) : ViewModel(),
+    RubricEditorActions {
     private val _uiState = MutableStateFlow<RubricEditorUiState>(RubricEditorUiState.Loading)
     val uiState: StateFlow<RubricEditorUiState> = _uiState.asStateFlow()
 
@@ -68,47 +69,47 @@ class RubricEditorViewModel(
         }
     }
 
-    fun setTitle(title: String) = edit { it.withTitle(title) }
+    override fun setTitle(title: String) = edit { it.withTitle(title) }
 
-    fun setDescription(description: String) = edit { it.withDescription(description) }
+    override fun setDescription(description: String) = edit { it.withDescription(description) }
 
-    fun addSection(name: String) = edit { it.addSection(idGenerator.newId(), name) }
+    override fun addSection(name: String) = edit { it.addSection(idGenerator.newId(), name) }
 
-    fun renameSection(
+    override fun renameSection(
         sectionId: String,
         name: String,
     ) = edit { it.renameSection(sectionId, name) }
 
-    fun deleteSection(sectionId: String) = edit { it.deleteSection(sectionId) }
+    override fun deleteSection(sectionId: String) = edit { it.deleteSection(sectionId) }
 
-    fun moveSection(
+    override fun moveSection(
         sectionId: String,
         direction: MoveDirection,
     ) = edit { it.moveSection(sectionId, direction) }
 
-    fun addQuestion(
+    override fun addQuestion(
         sectionId: String,
         text: String,
         weightText: String,
         guidance: String,
     ) = edit { it.addQuestion(sectionId, QuestionDraft(idGenerator.newId(), text, weightText, guidance)) }
 
-    fun editQuestion(
+    override fun editQuestion(
         questionId: String,
         text: String,
         weightText: String,
         guidance: String,
     ) = edit { it.editQuestion(QuestionDraft(questionId, text, weightText, guidance)) }
 
-    fun deleteQuestion(questionId: String) = edit { it.deleteQuestion(questionId) }
+    override fun deleteQuestion(questionId: String) = edit { it.deleteQuestion(questionId) }
 
-    fun moveQuestion(
+    override fun moveQuestion(
         sectionId: String,
         questionId: String,
         direction: MoveDirection,
     ) = edit { it.moveQuestion(sectionId, questionId, direction) }
 
-    fun save() {
+    override fun save() {
         val state = _uiState.value as? RubricEditorUiState.Editing ?: return
         if (!state.canSave) return
         val id = savedRubricId ?: idGenerator.newId()

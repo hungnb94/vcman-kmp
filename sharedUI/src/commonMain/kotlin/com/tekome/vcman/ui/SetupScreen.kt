@@ -2,6 +2,7 @@ package com.tekome.vcman.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +39,7 @@ import com.tekome.vcman.presentation.RubricSummary
 import org.jetbrains.compose.resources.stringResource
 import vcman.sharedui.generated.resources.Res
 import vcman.sharedui.generated.resources.setup_analyze
+import vcman.sharedui.generated.resources.setup_manage_rubrics
 import vcman.sharedui.generated.resources.setup_no_rubrics
 import vcman.sharedui.generated.resources.setup_open_settings
 import vcman.sharedui.generated.resources.setup_rubric_label
@@ -57,6 +59,8 @@ internal fun SetupInput.selectedRubric(rubrics: List<RubricSummary>): RubricSumm
 internal object SetupScreenTags {
     const val RUBRIC_PICKER = "setup_rubric_picker"
     const val NO_RUBRICS = "setup_no_rubrics"
+    const val RUBRICS_LOADING = "setup_rubrics_loading"
+    const val MANAGE_RUBRICS = "setup_manage_rubrics"
     const val RUBRIC_NO_QUESTIONS = "setup_rubric_no_questions"
     const val SUBJECT = "setup_subject"
     const val OPEN_SETTINGS = "setup_open_settings"
@@ -72,13 +76,14 @@ fun SetupScreen(
     modifier: Modifier = Modifier,
     input: SetupInput,
     onInputChange: (SetupInput) -> Unit,
-    rubrics: List<RubricSummary>,
+    rubrics: List<RubricSummary>?,
     loading: Boolean,
     error: String?,
     onAnalyze: (rubricId: String, subject: String) -> Unit,
     onOpenSettings: () -> Unit,
+    onManageRubrics: () -> Unit,
 ) {
-    val selected = input.selectedRubric(rubrics)
+    val selected = rubrics?.let { input.selectedRubric(it) }
     Column(
         modifier =
             modifier
@@ -87,23 +92,35 @@ fun SetupScreen(
                 .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TextButton(
-            onClick = onOpenSettings,
-            modifier = Modifier.align(Alignment.End).testTag(SetupScreenTags.OPEN_SETTINGS),
-        ) {
-            Text(stringResource(Res.string.setup_open_settings))
+        Row(modifier = Modifier.align(Alignment.End)) {
+            TextButton(onClick = onManageRubrics, modifier = Modifier.testTag(SetupScreenTags.MANAGE_RUBRICS)) {
+                Text(stringResource(Res.string.setup_manage_rubrics))
+            }
+            TextButton(onClick = onOpenSettings, modifier = Modifier.testTag(SetupScreenTags.OPEN_SETTINGS)) {
+                Text(stringResource(Res.string.setup_open_settings))
+            }
         }
-        if (selected == null) {
-            Text(
-                text = stringResource(Res.string.setup_no_rubrics),
-                modifier = Modifier.testTag(SetupScreenTags.NO_RUBRICS),
-            )
-        } else {
-            RubricPicker(
-                rubrics = rubrics,
-                selected = selected,
-                onSelect = { onInputChange(input.copy(rubricId = it.id)) },
-            )
+        when {
+            rubrics == null ->
+                CircularProgressIndicator(
+                    modifier =
+                        Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .testTag(SetupScreenTags.RUBRICS_LOADING),
+                )
+
+            selected == null ->
+                Text(
+                    text = stringResource(Res.string.setup_no_rubrics),
+                    modifier = Modifier.testTag(SetupScreenTags.NO_RUBRICS),
+                )
+
+            else ->
+                RubricPicker(
+                    rubrics = rubrics,
+                    selected = selected,
+                    onSelect = { onInputChange(input.copy(rubricId = it.id)) },
+                )
         }
         OutlinedTextField(
             value = input.subject,
@@ -203,6 +220,7 @@ private fun SetupScreenPreview() {
             error = "Vi du thong bao loi",
             onAnalyze = { _, _ -> },
             onOpenSettings = {},
+            onManageRubrics = {},
         )
     }
 }
