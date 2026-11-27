@@ -1,8 +1,13 @@
 package com.tekome.vcman.di
 
 import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.room3.RoomDatabase
 import com.tekome.vcman.data.FakeSettingsRepository
 import com.tekome.vcman.data.SettingsRepository
+import com.tekome.vcman.data.rubric.RoomRubricRepository
+import com.tekome.vcman.data.rubric.RubricRepository
+import com.tekome.vcman.data.rubric.VcmanDatabase
+import com.tekome.vcman.data.rubric.inMemoryDatabaseBuilder
 import com.tekome.vcman.presentation.ScoreAnalysisViewModel
 import com.tekome.vcman.presentation.SettingsViewModel
 import dev.zacsweers.metro.AppScope
@@ -13,6 +18,7 @@ import dev.zacsweers.metro.createGraph
 import kotlin.reflect.KClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 
@@ -21,6 +27,11 @@ internal interface TestAppGraph : AppGraph {
     @Provides
     @SingleIn(AppScope::class)
     fun provideSettingsRepository(): SettingsRepository = FakeSettingsRepository()
+
+    @Provides
+    fun provideRubricDatabaseBuilder(): RoomDatabase.Builder<VcmanDatabase> = inMemoryDatabaseBuilder()
+
+    val rubricRepository: RubricRepository
 }
 
 class AppGraphTest {
@@ -40,6 +51,14 @@ class AppGraphTest {
 
             assertEquals(type, viewModel::class)
         }
+    }
+
+    @Test
+    fun graph_providesSingleRubricRepository() {
+        val repository = graph.rubricRepository
+
+        assertIs<RoomRubricRepository>(repository)
+        assertSame(repository, graph.rubricRepository)
     }
 
     @Test

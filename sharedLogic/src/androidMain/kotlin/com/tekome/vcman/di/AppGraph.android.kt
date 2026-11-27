@@ -1,8 +1,11 @@
 package com.tekome.vcman.di
 
 import android.content.Context
+import androidx.room3.RoomDatabase
 import com.tekome.vcman.data.SettingsRepository
 import com.tekome.vcman.data.createSettingsRepository
+import com.tekome.vcman.data.rubric.VcmanDatabase
+import com.tekome.vcman.data.rubric.createRubricDatabaseBuilder
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.DependencyGraph
 import dev.zacsweers.metro.Provides
@@ -14,6 +17,10 @@ internal interface AndroidAppGraph : AppGraph {
     @Provides
     @SingleIn(AppScope::class)
     fun provideSettingsRepository(context: Context): SettingsRepository = createSettingsRepository(context)
+
+    @Provides
+    fun provideRubricDatabaseBuilder(context: Context): RoomDatabase.Builder<VcmanDatabase> =
+        createRubricDatabaseBuilder(context)
 
     @DependencyGraph.Factory
     fun interface Factory {
