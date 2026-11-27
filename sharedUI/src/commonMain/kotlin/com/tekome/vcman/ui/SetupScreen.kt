@@ -63,7 +63,7 @@ fun SetupScreen(
     error: String?,
     onAnalyze: (rubricTitle: String, rubricText: String, subject: String) -> Unit,
     onOpenSettings: () -> Unit,
-    sampleRubric: SampleRubric = SampleRubrics.cryptoBenchScore,
+    sampleRubric: SampleRubric = SampleRubrics.cryptoBenchScoreText,
 ) {
     Column(
         modifier =
