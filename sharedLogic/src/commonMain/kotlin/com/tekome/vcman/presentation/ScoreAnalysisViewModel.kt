@@ -15,12 +15,8 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @Inject
@@ -35,13 +31,12 @@ class ScoreAnalysisViewModel(
     val uiState: StateFlow<AnalysisUiState> = _uiState.asStateFlow()
 
     val rubrics: StateFlow<RubricOptions> =
-        rubricRepository
-            .observeAll()
-            .map<_, RubricOptions> { rubrics -> RubricOptions.Loaded(rubrics.map { it.toSummary() }) }
-            .catch { e ->
-                if (e is CancellationException) throw e
-                emit(RubricOptions.LoadFailed)
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), RubricOptions.Loading)
+        rubricRepository.summaryState(
+            scope = viewModelScope,
+            loading = RubricOptions.Loading,
+            failed = RubricOptions.LoadFailed,
+            loaded = RubricOptions::Loaded,
+        )
 
     private var analyzeJob: Job? = null
 
@@ -111,5 +106,3 @@ class ScoreAnalysisViewModel(
         _uiState.value = AnalysisUiState.Idle
     }
 }
-
-private const val STOP_TIMEOUT_MILLIS = 5_000L
