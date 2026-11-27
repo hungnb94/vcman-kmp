@@ -40,6 +40,7 @@ interface AppGraph : ViewModelGraph {
     private fun provideScoreAnalysisService(): ScoreAnalysisService = KoogScoreAnalysisService()
 
     @Provides
+    @IoDispatcher
     private fun provideIoDispatcher(): CoroutineDispatcher = Dispatchers.IO
 
     @OptIn(ExperimentalTime::class)
@@ -54,7 +55,7 @@ interface AppGraph : ViewModelGraph {
     @SingleIn(AppScope::class)
     private fun provideVcmanDatabase(
         builder: RoomDatabase.Builder<VcmanDatabase>,
-        dispatcher: CoroutineDispatcher,
+        @IoDispatcher dispatcher: CoroutineDispatcher,
         clock: Clock,
     ): VcmanDatabase =
         builder
