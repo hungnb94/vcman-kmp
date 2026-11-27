@@ -185,7 +185,7 @@ class RubricCrudTest : ComposeUiTestRunner() {
             tap(RubricListScreenTags.CREATE)
 
             onNodeWithTag(RubricEditorScreenTags.SAVE).assertIsNotEnabled()
-            onNodeWithTag(RubricEditorScreenTags.NAME_ERROR, useUnmergedTree = true).assertExists()
+            onNodeWithTag(RubricEditorScreenTags.NAME_ERROR, useUnmergedTree = true).assertDoesNotExist()
 
             onNodeWithTag(RubricEditorScreenTags.NAME).performTextInput("Named")
             waitForIdle()
@@ -194,6 +194,20 @@ class RubricCrudTest : ComposeUiTestRunner() {
 
             onNodeWithTag(RubricEditorScreenTags.NAME).performTextClearance()
             waitForIdle()
+            onNodeWithTag(RubricEditorScreenTags.SAVE).assertIsNotEnabled()
+            onNodeWithTag(RubricEditorScreenTags.NAME_ERROR, useUnmergedTree = true).assertExists()
+        }
+
+    @Test
+    fun nameError_showsOnceAnotherEditMakesTheNewDraftDirty() =
+        runComposeUiTest {
+            openRubricList(InMemoryRubricRepository())
+            tap(RubricListScreenTags.CREATE)
+
+            onNodeWithTag(RubricEditorScreenTags.DESCRIPTION).performTextInput("Notes")
+            waitForIdle()
+
+            onNodeWithTag(RubricEditorScreenTags.NAME_ERROR, useUnmergedTree = true).assertExists()
             onNodeWithTag(RubricEditorScreenTags.SAVE).assertIsNotEnabled()
         }
 
