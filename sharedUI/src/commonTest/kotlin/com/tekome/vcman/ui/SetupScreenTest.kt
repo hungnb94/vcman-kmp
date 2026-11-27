@@ -19,7 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
-import com.tekome.vcman.presentation.RubricSummary
+import com.tekome.vcman.presentation.RubricOptions
 import com.tekome.vcman.summary
 import com.tekome.vcman.testRubric
 import kotlin.test.Test
@@ -38,7 +38,7 @@ private fun StatefulSetupScreen(
     loading: Boolean,
     error: String?,
     onAnalyze: (rubricId: String, subject: String) -> Unit,
-    rubricList: List<RubricSummary>? = rubrics,
+    rubricList: RubricOptions = RubricOptions.Loaded(rubrics),
     onOpenSettings: () -> Unit = {},
     onManageRubrics: () -> Unit = {},
     initialInput: SetupInput = SetupInput(),
@@ -137,7 +137,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
                 SetupScreen(
                     input = SetupInput(subject = "Bitcoin"),
                     onInputChange = { changes += it },
-                    rubrics = rubrics,
+                    rubrics = RubricOptions.Loaded(rubrics),
                     loading = false,
                     error = null,
                     onAnalyze = { _, _ -> },
@@ -175,7 +175,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
         runComposeUiTest {
             val calls = mutableListOf<String>()
             setContent {
-                StatefulSetupScreen(loading = false, error = null, onAnalyze = { id, _ -> calls += id }, rubricList = rubrics + empty)
+                StatefulSetupScreen(loading = false, error = null, onAnalyze = { id, _ -> calls += id }, rubricList = RubricOptions.Loaded(rubrics + empty))
             }
 
             assertPickerShows("Empty")
@@ -193,7 +193,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
     @Test
     fun noRubrics_showsEmptyState_andDisablesAnalyze() =
         runComposeUiTest {
-            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }, rubricList = emptyList()) }
+            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }, rubricList = RubricOptions.Loaded(emptyList())) }
 
             onNodeWithTag(SetupScreenTags.NO_RUBRICS).assertExists()
             onNodeWithTag(SetupScreenTags.RUBRIC_PICKER).assertDoesNotExist()
@@ -203,9 +203,23 @@ class SetupScreenTest : ComposeUiTestRunner() {
     @Test
     fun rubricsNotLoadedYet_showsLoading_notEmptyState() =
         runComposeUiTest {
-            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }, rubricList = null) }
+            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }, rubricList = RubricOptions.Loading) }
 
             onNodeWithTag(SetupScreenTags.RUBRICS_LOADING).assertExists()
+            onNodeWithTag(SetupScreenTags.NO_RUBRICS).assertDoesNotExist()
+            onNodeWithTag(SetupScreenTags.RUBRIC_PICKER).assertDoesNotExist()
+            onNodeWithTag(SetupScreenTags.ANALYZE).assertIsNotEnabled()
+        }
+
+    @Test
+    fun rubricsLoadFailed_showsError_andDisablesAnalyze() =
+        runComposeUiTest {
+            setContent {
+                StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }, rubricList = RubricOptions.LoadFailed)
+            }
+
+            onNodeWithTag(SetupScreenTags.RUBRICS_LOAD_FAILED).assertExists()
+            onNodeWithTag(SetupScreenTags.RUBRICS_LOADING).assertDoesNotExist()
             onNodeWithTag(SetupScreenTags.NO_RUBRICS).assertDoesNotExist()
             onNodeWithTag(SetupScreenTags.RUBRIC_PICKER).assertDoesNotExist()
             onNodeWithTag(SetupScreenTags.ANALYZE).assertIsNotEnabled()
@@ -330,7 +344,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
                 SetupScreen(
                     input = SetupInput(rubricId = middle.id, subject = "Bitcoin"),
                     onInputChange = {},
-                    rubrics = rubrics,
+                    rubrics = RubricOptions.Loaded(rubrics),
                     loading = false,
                     error = null,
                     onAnalyze = { _, _ -> },
@@ -357,7 +371,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
                 SetupScreen(
                     input = SetupInput(rubricId = middle.id),
                     onInputChange = { changes += it },
-                    rubrics = rubrics,
+                    rubrics = RubricOptions.Loaded(rubrics),
                     loading = false,
                     error = null,
                     onAnalyze = { _, _ -> },

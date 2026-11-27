@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -33,12 +34,14 @@ class ScoreAnalysisViewModel(
     private val _uiState = MutableStateFlow<AnalysisUiState>(AnalysisUiState.Idle)
     val uiState: StateFlow<AnalysisUiState> = _uiState.asStateFlow()
 
-    /** Null until the repository first answers, so the UI can tell "loading" from "no rubrics". */
-    val rubrics: StateFlow<List<RubricSummary>?> =
+    val rubrics: StateFlow<RubricOptions> =
         rubricRepository
             .observeAll()
-            .map<_, List<RubricSummary>?> { rubrics -> rubrics.map { it.toSummary() } }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
+            .map<_, RubricOptions> { rubrics -> RubricOptions.Loaded(rubrics.map { it.toSummary() }) }
+            .catch { e ->
+                if (e is CancellationException) throw e
+                emit(RubricOptions.LoadFailed)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), RubricOptions.Loading)
 
     private var analyzeJob: Job? = null
 
