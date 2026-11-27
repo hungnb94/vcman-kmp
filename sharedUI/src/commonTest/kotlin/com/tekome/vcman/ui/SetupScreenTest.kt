@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -18,17 +19,26 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
-import com.tekome.vcman.data.SampleRubric
+import com.tekome.vcman.presentation.RubricSummary
+import com.tekome.vcman.summary
+import com.tekome.vcman.testRubric
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+
+private val older = testRubric("older", title = "Older", updatedAtEpochMillis = 1L).summary()
+private val newest = testRubric("newest", title = "Newest", updatedAtEpochMillis = 30L).summary()
+private val middle = testRubric("middle", title = "Middle", updatedAtEpochMillis = 20L).summary()
+private val empty = testRubric("empty", title = "Empty", updatedAtEpochMillis = 40L, questionCount = 0).summary()
+private val rubrics = listOf(older, newest, middle)
 
 @Composable
 private fun StatefulSetupScreen(
     loading: Boolean,
     error: String?,
-    onAnalyze: (rubricTitle: String, rubricText: String, subject: String) -> Unit,
-    sampleRubric: SampleRubric,
+    onAnalyze: (rubricId: String, subject: String) -> Unit,
+    rubricList: List<RubricSummary> = rubrics,
     onOpenSettings: () -> Unit = {},
     initialInput: SetupInput = SetupInput(),
     onInputChange: (SetupInput) -> Unit = {},
@@ -40,94 +50,168 @@ private fun StatefulSetupScreen(
             input = it
             onInputChange(it)
         },
+        rubrics = rubricList,
         loading = loading,
         error = error,
         onAnalyze = onAnalyze,
         onOpenSettings = onOpenSettings,
-        sampleRubric = sampleRubric,
     )
 }
 
 @OptIn(ExperimentalTestApi::class)
-class SetupScreenTest : ComposeUiTestRunner() {
-    private val fakeSample = SampleRubric(title = "Demo", text = "A\nB")
+private fun ComposeUiTest.assertPickerShows(title: String) {
+    onNodeWithTag(SetupScreenTags.RUBRIC_PICKER)
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString(title)))
+}
 
+@OptIn(ExperimentalTestApi::class)
+internal fun ComposeUiTest.pickRubric(id: String) {
+    onNodeWithTag(SetupScreenTags.RUBRIC_PICKER).performClick()
+    waitForIdle()
+    onNodeWithTag(SetupScreenTags.rubricOption(id)).performClick()
+    waitForIdle()
+}
+
+@OptIn(ExperimentalTestApi::class)
+class SetupScreenTest : ComposeUiTestRunner() {
     @Test
-    fun analyze_forwardsCurrentValuesExactlyOnce() =
+    fun analyze_forwardsSelectedRubricAndSubjectExactlyOnce() =
         runComposeUiTest {
-            val calls = mutableListOf<List<String>>()
+            val calls = mutableListOf<Pair<String, String>>()
             setContent {
-                StatefulSetupScreen(
-                    loading = false,
-                    error = null,
-                    onAnalyze = { title, text, subject -> calls += listOf(title, text, subject) },
-                    sampleRubric = fakeSample,
-                )
+                StatefulSetupScreen(loading = false, error = null, onAnalyze = { id, subject -> calls += id to subject })
             }
 
-            onNodeWithTag(SetupScreenTags.RUBRIC_TITLE).performTextInput("T")
-            onNodeWithTag(SetupScreenTags.RUBRIC_TEXT).performTextInput("line1\nline2")
             onNodeWithTag(SetupScreenTags.SUBJECT).performTextInput(" Bitcoin ")
             onNodeWithTag(SetupScreenTags.ANALYZE).performScrollTo().performClick()
             waitForIdle()
 
-            assertEquals(listOf(listOf("T", "line1\nline2", " Bitcoin ")), calls)
+            assertEquals(listOf(newest.id to " Bitcoin "), calls)
         }
 
     @Test
-    fun analyze_withEmptyFields_stillForwards() =
+    fun analyze_withEmptySubject_stillForwards() =
         runComposeUiTest {
-            val calls = mutableListOf<List<String>>()
+            val calls = mutableListOf<Pair<String, String>>()
             setContent {
-                StatefulSetupScreen(
-                    loading = false,
-                    error = null,
-                    onAnalyze = { title, text, subject -> calls += listOf(title, text, subject) },
-                    sampleRubric = fakeSample,
-                )
+                StatefulSetupScreen(loading = false, error = null, onAnalyze = { id, subject -> calls += id to subject })
             }
 
             onNodeWithTag(SetupScreenTags.ANALYZE).performScrollTo().performClick()
             waitForIdle()
 
-            assertEquals(listOf(listOf("", "", "")), calls)
+            assertEquals(listOf(newest.id to ""), calls)
         }
 
     @Test
-    fun loadSample_fillsTitleAndText_andStaysEditable() =
+    fun defaultSelection_isMostRecentlyUpdatedRubric() =
         runComposeUiTest {
-            val calls = mutableListOf<List<String>>()
+            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }) }
+
+            assertPickerShows("Newest")
+        }
+
+    @Test
+    fun pickingRubric_showsAndForwardsIt() =
+        runComposeUiTest {
+            val calls = mutableListOf<Pair<String, String>>()
+            setContent {
+                StatefulSetupScreen(loading = false, error = null, onAnalyze = { id, subject -> calls += id to subject })
+            }
+
+            pickRubric(older.id)
+            onNodeWithTag(SetupScreenTags.ANALYZE).performScrollTo().performClick()
+            waitForIdle()
+
+            assertPickerShows("Older")
+            assertEquals(listOf(older.id to ""), calls)
+        }
+
+    @Test
+    fun pickingRubric_callsOnInputChange_withRubricIdOnly() =
+        runComposeUiTest {
+            val changes = mutableListOf<SetupInput>()
+            setContent {
+                SetupScreen(
+                    input = SetupInput(subject = "Bitcoin"),
+                    onInputChange = { changes += it },
+                    rubrics = rubrics,
+                    loading = false,
+                    error = null,
+                    onAnalyze = { _, _ -> },
+                    onOpenSettings = {},
+                )
+            }
+
+            pickRubric(middle.id)
+
+            assertEquals(listOf(SetupInput(rubricId = middle.id, subject = "Bitcoin")), changes)
+        }
+
+    @Test
+    fun selectionNoLongerListed_fallsBackToMostRecent() =
+        runComposeUiTest {
+            val calls = mutableListOf<String>()
             setContent {
                 StatefulSetupScreen(
                     loading = false,
                     error = null,
-                    onAnalyze = { title, text, subject -> calls += listOf(title, text, subject) },
-                    sampleRubric = fakeSample,
+                    onAnalyze = { id, _ -> calls += id },
+                    initialInput = SetupInput(rubricId = "deleted"),
                 )
             }
 
-            onNodeWithTag(SetupScreenTags.LOAD_SAMPLE).performClick()
-            onNodeWithTag(SetupScreenTags.RUBRIC_TEXT).performTextInput("C")
+            assertPickerShows("Newest")
             onNodeWithTag(SetupScreenTags.ANALYZE).performScrollTo().performClick()
             waitForIdle()
+            assertEquals(listOf(newest.id), calls)
+        }
 
-            val (title, text) = calls.single().let { it[0] to it[1] }
-            assertEquals("Demo", title)
-            assertTrue(text.contains("A\nB"))
-            assertTrue(text.contains("C"))
+    @Test
+    fun rubricWithoutQuestions_disablesAnalyze_andExplainsWhy() =
+        runComposeUiTest {
+            val calls = mutableListOf<String>()
+            setContent {
+                StatefulSetupScreen(loading = false, error = null, onAnalyze = { id, _ -> calls += id }, rubricList = rubrics + empty)
+            }
+
+            assertPickerShows("Empty")
+            onNodeWithTag(SetupScreenTags.ANALYZE).assertIsNotEnabled()
+            onNodeWithTag(SetupScreenTags.RUBRIC_NO_QUESTIONS, useUnmergedTree = true).assertExists()
+            onNodeWithTag(SetupScreenTags.ANALYZE).performScrollTo().performClick()
+            assertTrue(calls.isEmpty())
+
+            pickRubric(newest.id)
+
+            onNodeWithTag(SetupScreenTags.ANALYZE).assertIsEnabled()
+            onNodeWithTag(SetupScreenTags.RUBRIC_NO_QUESTIONS, useUnmergedTree = true).assertDoesNotExist()
+        }
+
+    @Test
+    fun noRubrics_showsEmptyState_andDisablesAnalyze() =
+        runComposeUiTest {
+            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }, rubricList = emptyList()) }
+
+            onNodeWithTag(SetupScreenTags.NO_RUBRICS).assertExists()
+            onNodeWithTag(SetupScreenTags.RUBRIC_PICKER).assertDoesNotExist()
+            onNodeWithTag(SetupScreenTags.ANALYZE).assertIsNotEnabled()
+        }
+
+    @Test
+    fun freeTextRubricFieldsAreGone() =
+        runComposeUiTest {
+            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }) }
+
+            onNodeWithTag("setup_rubric_title").assertDoesNotExist()
+            onNodeWithTag("setup_rubric_text").assertDoesNotExist()
+            onNodeWithTag("setup_load_sample").assertDoesNotExist()
+            onNodeWithTag(SetupScreenTags.NO_RUBRICS).assertDoesNotExist()
         }
 
     @Test
     fun apiKeyField_isGone() =
         runComposeUiTest {
-            setContent {
-                StatefulSetupScreen(
-                    loading = false,
-                    error = null,
-                    onAnalyze = { _, _, _ -> },
-                    sampleRubric = fakeSample,
-                )
-            }
+            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }) }
 
             onNodeWithTag("setup_api_key").assertDoesNotExist()
         }
@@ -137,13 +221,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
         runComposeUiTest {
             var opened = 0
             setContent {
-                StatefulSetupScreen(
-                    loading = false,
-                    error = null,
-                    onAnalyze = { _, _, _ -> },
-                    sampleRubric = fakeSample,
-                    onOpenSettings = { opened++ },
-                )
+                StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }, onOpenSettings = { opened++ })
             }
 
             onNodeWithTag(SetupScreenTags.OPEN_SETTINGS).performClick()
@@ -154,14 +232,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
     @Test
     fun openSettings_isAvailableWhileLoading() =
         runComposeUiTest {
-            setContent {
-                StatefulSetupScreen(
-                    loading = true,
-                    error = null,
-                    onAnalyze = { _, _, _ -> },
-                    sampleRubric = fakeSample,
-                )
-            }
+            setContent { StatefulSetupScreen(loading = true, error = null, onAnalyze = { _, _ -> }) }
 
             onNodeWithTag(SetupScreenTags.OPEN_SETTINGS).assertIsEnabled()
         }
@@ -169,15 +240,8 @@ class SetupScreenTest : ComposeUiTestRunner() {
     @Test
     fun loading_disablesAnalyze_andShowsIndicator() =
         runComposeUiTest {
-            val calls = mutableListOf<List<String>>()
-            setContent {
-                StatefulSetupScreen(
-                    loading = true,
-                    error = null,
-                    onAnalyze = { title, text, subject -> calls += listOf(title, text, subject) },
-                    sampleRubric = fakeSample,
-                )
-            }
+            val calls = mutableListOf<String>()
+            setContent { StatefulSetupScreen(loading = true, error = null, onAnalyze = { id, _ -> calls += id }) }
 
             onNodeWithTag(SetupScreenTags.ANALYZE).assertIsNotEnabled()
             onNodeWithTag(SetupScreenTags.LOADING).assertExists()
@@ -189,14 +253,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
     @Test
     fun notLoading_hidesIndicator_andEnablesAnalyze() =
         runComposeUiTest {
-            setContent {
-                StatefulSetupScreen(
-                    loading = false,
-                    error = null,
-                    onAnalyze = { _, _, _ -> },
-                    sampleRubric = fakeSample,
-                )
-            }
+            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }) }
 
             onNodeWithTag(SetupScreenTags.ANALYZE).assertIsEnabled()
             onNodeWithTag(SetupScreenTags.LOADING).assertDoesNotExist()
@@ -205,14 +262,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
     @Test
     fun error_isDisplayed() =
         runComposeUiTest {
-            setContent {
-                StatefulSetupScreen(
-                    loading = false,
-                    error = "Subject is required",
-                    onAnalyze = { _, _, _ -> },
-                    sampleRubric = fakeSample,
-                )
-            }
+            setContent { StatefulSetupScreen(loading = false, error = "Subject is required", onAnalyze = { _, _ -> }) }
 
             onNodeWithTag(SetupScreenTags.ERROR).assertTextEquals("Subject is required")
         }
@@ -221,14 +271,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
     fun errorCleared_removesMessage() =
         runComposeUiTest {
             var currentError by mutableStateOf<String?>("Boom")
-            setContent {
-                StatefulSetupScreen(
-                    loading = false,
-                    error = currentError,
-                    onAnalyze = { _, _, _ -> },
-                    sampleRubric = fakeSample,
-                )
-            }
+            setContent { StatefulSetupScreen(loading = false, error = currentError, onAnalyze = { _, _ -> }) }
             onNodeWithTag(SetupScreenTags.ERROR).assertExists()
 
             currentError = null
@@ -240,14 +283,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
     @Test
     fun noError_hidesErrorMessageFromTheStart() =
         runComposeUiTest {
-            setContent {
-                StatefulSetupScreen(
-                    loading = false,
-                    error = null,
-                    onAnalyze = { _, _, _ -> },
-                    sampleRubric = fakeSample,
-                )
-            }
+            setContent { StatefulSetupScreen(loading = false, error = null, onAnalyze = { _, _ -> }) }
 
             onNodeWithTag(SetupScreenTags.ERROR).assertDoesNotExist()
         }
@@ -257,13 +293,13 @@ class SetupScreenTest : ComposeUiTestRunner() {
         runComposeUiTest {
             setContent {
                 SetupScreen(
-                    input = SetupInput(subject = "Bitcoin"),
+                    input = SetupInput(rubricId = middle.id, subject = "Bitcoin"),
                     onInputChange = {},
+                    rubrics = rubrics,
                     loading = false,
                     error = null,
-                    onAnalyze = { _, _, _ -> },
+                    onAnalyze = { _, _ -> },
                     onOpenSettings = {},
-                    sampleRubric = fakeSample,
                 )
             }
 
@@ -274,6 +310,7 @@ class SetupScreenTest : ComposeUiTestRunner() {
                         AnnotatedString("Bitcoin"),
                     ),
                 )
+            assertPickerShows("Middle")
         }
 
     @Test
@@ -282,55 +319,45 @@ class SetupScreenTest : ComposeUiTestRunner() {
             val changes = mutableListOf<SetupInput>()
             setContent {
                 SetupScreen(
-                    input = SetupInput(subject = "Bitcoin"),
+                    input = SetupInput(rubricId = middle.id),
                     onInputChange = { changes += it },
+                    rubrics = rubrics,
                     loading = false,
                     error = null,
-                    onAnalyze = { _, _, _ -> },
+                    onAnalyze = { _, _ -> },
                     onOpenSettings = {},
-                    sampleRubric = fakeSample,
                 )
             }
 
-            onNodeWithTag(SetupScreenTags.RUBRIC_TITLE).performTextInput("T")
+            onNodeWithTag(SetupScreenTags.SUBJECT).performTextInput("X")
 
-            assertEquals(1, changes.size)
-            assertEquals(SetupInput(rubricTitle = "T", subject = "Bitcoin"), changes.single())
-        }
-
-    @Test
-    fun loadSample_callsOnInputChange_onceKeepingSubject() =
-        runComposeUiTest {
-            val changes = mutableListOf<SetupInput>()
-            setContent {
-                SetupScreen(
-                    input = SetupInput(subject = "Bitcoin"),
-                    onInputChange = { changes += it },
-                    loading = false,
-                    error = null,
-                    onAnalyze = { _, _, _ -> },
-                    onOpenSettings = {},
-                    sampleRubric = fakeSample,
-                )
-            }
-
-            onNodeWithTag(SetupScreenTags.LOAD_SAMPLE).performClick()
-
-            assertEquals(1, changes.size)
-            assertEquals(
-                SetupInput(
-                    rubricTitle = fakeSample.title,
-                    rubricText = fakeSample.text,
-                    subject = "Bitcoin",
-                ),
-                changes.single(),
-            )
+            assertEquals(listOf(SetupInput(rubricId = middle.id, subject = "X")), changes)
         }
 }
 
 class SetupInputTest {
     @Test
-    fun defaultConstructor_hasAllFieldsBlank() {
-        assertEquals(SetupInput("", "", ""), SetupInput())
+    fun defaultConstructor_hasNoRubricAndBlankSubject() {
+        assertEquals(SetupInput(null, ""), SetupInput())
+    }
+
+    @Test
+    fun selectedRubric_prefersStoredIdWhenListed() {
+        assertEquals(older, SetupInput(rubricId = older.id).selectedRubric(rubrics))
+    }
+
+    @Test
+    fun selectedRubric_withoutChoiceIsMostRecentlyUpdated() {
+        assertEquals(newest, SetupInput().selectedRubric(rubrics))
+    }
+
+    @Test
+    fun selectedRubric_unknownIdFallsBackToMostRecentlyUpdated() {
+        assertEquals(newest, SetupInput(rubricId = "deleted").selectedRubric(rubrics))
+    }
+
+    @Test
+    fun selectedRubric_emptyListIsNull() {
+        assertNull(SetupInput(rubricId = older.id).selectedRubric(emptyList()))
     }
 }

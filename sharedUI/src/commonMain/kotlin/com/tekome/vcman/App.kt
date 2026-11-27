@@ -18,6 +18,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.tekome.vcman.presentation.AnalysisFailure
 import com.tekome.vcman.presentation.AnalysisUiState
+import com.tekome.vcman.presentation.RubricSummary
 import com.tekome.vcman.presentation.ScoreAnalysisViewModel
 import com.tekome.vcman.presentation.SettingsViewModel
 import com.tekome.vcman.ui.ScoreReportScreen
@@ -48,18 +49,13 @@ fun AppRoot(viewModelFactory: MetroViewModelFactory) {
 internal fun App(viewModel: ScoreAnalysisViewModel = metroViewModel()) {
     MaterialTheme {
         val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+        val rubrics by viewModel.rubrics.collectAsStateWithLifecycle()
         val language = rememberContentLanguage()
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             AppContent(
                 uiState = uiState,
-                onAnalyze = { title, text, subject ->
-                    viewModel.analyze(
-                        title,
-                        text,
-                        subject,
-                        language,
-                    )
-                },
+                rubrics = rubrics,
+                onAnalyze = { rubricId, subject -> viewModel.analyze(rubricId, subject, language) },
                 onAnalyzeAgain = viewModel::reset,
                 onOpenSettings = viewModel::clearError,
             )
@@ -70,13 +66,14 @@ internal fun App(viewModel: ScoreAnalysisViewModel = metroViewModel()) {
 @Composable
 internal fun AppContent(
     uiState: AnalysisUiState,
-    onAnalyze: (rubricTitle: String, rubricText: String, subject: String) -> Unit,
+    rubrics: List<RubricSummary>,
+    onAnalyze: (rubricId: String, subject: String) -> Unit,
     onAnalyzeAgain: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenSettings: () -> Unit = {},
 ) {
     val navController = rememberNavController()
-    // Held above the NavHost so the rubric/subject survive a trip to Settings and back.
+    // Held above the NavHost so the rubric choice and subject survive a trip to Settings and back.
     var setupInput by rememberSaveable(stateSaver = setupInputSaver) { mutableStateOf(SetupInput()) }
 
     val homeModifier = modifier.safeContentPadding()
@@ -92,6 +89,7 @@ internal fun AppContent(
                         modifier = homeModifier,
                         input = setupInput,
                         onInputChange = { setupInput = it },
+                        rubrics = rubrics,
                         loading = uiState.isLoading,
                         error = uiState.errorFailureOrNull?.asText(),
                         onAnalyze = onAnalyze,
@@ -133,9 +131,9 @@ internal fun AppContent(
 }
 
 private val setupInputSaver =
-    listSaver(
-        save = { listOf(it.rubricTitle, it.rubricText, it.subject) },
-        restore = { SetupInput(rubricTitle = it[0], rubricText = it[1], subject = it[2]) },
+    listSaver<SetupInput, String>(
+        save = { listOf(it.rubricId.orEmpty(), it.subject) },
+        restore = { SetupInput(rubricId = it[0].ifEmpty { null }, subject = it[1]) },
     )
 
 internal val AnalysisUiState.isLoading: Boolean

@@ -6,17 +6,6 @@ import kotlin.test.assertNull
 
 class ScoreModelsTest {
     @Test
-    fun rubricInput_holdsTitleAndText() {
-        val input =
-            RubricInput(
-                title = "VC Pitch Rubric",
-                text = "Section A: Market Size (Weight 2.0)...",
-            )
-        assertEquals("VC Pitch Rubric", input.title)
-        assertEquals("Section A: Market Size (Weight 2.0)...", input.text)
-    }
-
-    @Test
     fun questionScoreResult_defaultsSourceUrlToNull() {
         val question =
             QuestionScoreResult(

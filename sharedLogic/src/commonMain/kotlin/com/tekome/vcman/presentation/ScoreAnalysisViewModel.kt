@@ -5,9 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.tekome.vcman.data.LlmRequestConfig
 import com.tekome.vcman.data.ScoreAnalysisService
 import com.tekome.vcman.data.SettingsRepository
+import com.tekome.vcman.data.rubric.RubricRepository
 import com.tekome.vcman.data.validate
 import com.tekome.vcman.domain.LanguageTag
-import com.tekome.vcman.domain.RubricInput
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -15,8 +15,11 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @Inject
@@ -24,54 +27,60 @@ import kotlinx.coroutines.launch
 @ContributesIntoMap(AppScope::class)
 class ScoreAnalysisViewModel(
     private val settingsRepository: SettingsRepository,
+    private val rubricRepository: RubricRepository,
     private val service: ScoreAnalysisService,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<AnalysisUiState>(AnalysisUiState.Idle)
     val uiState: StateFlow<AnalysisUiState> = _uiState.asStateFlow()
+
+    val rubrics: StateFlow<List<RubricSummary>> =
+        rubricRepository
+            .observeAll()
+            .map { rubrics -> rubrics.map { it.toSummary() } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
 
     private var analyzeJob: Job? = null
 
     private var requestId: Long = 0L
 
     fun analyze(
-        rubricTitle: String,
-        rubricText: String,
+        rubricId: String,
         subjectQuery: String,
         outputLanguage: LanguageTag,
     ) {
         if (analyzeJob?.isActive == true) return
 
-        val requiredFields =
-            listOf(
-                RequiredField(RequiredFieldId.RubricTitle, rubricTitle),
-                RequiredField(RequiredFieldId.RubricText, rubricText),
-                RequiredField(RequiredFieldId.Subject, subjectQuery),
-            )
-        missingFieldsFailure(requiredFields)?.let {
+        missingFieldsFailure(listOf(RequiredField(RequiredFieldId.Subject, subjectQuery)))?.let {
             _uiState.value = AnalysisUiState.Error(it)
             return
         }
 
         _uiState.value = AnalysisUiState.Loading
 
-        val rubric = RubricInput(title = rubricTitle, text = rubricText)
-
         val thisRequestId = ++requestId
         analyzeJob =
             viewModelScope.launch {
                 val newState =
                     try {
+                        val rubric = rubricRepository.get(rubricId)
                         val settings = settingsRepository.load()?.takeIf { it.validate().isEmpty() }
-                        if (settings == null) {
-                            AnalysisUiState.Error(AnalysisFailure.NotConfigured)
-                        } else {
-                            val searchTool = settingsRepository.loadWebSearch().toolConfig
-                            service
-                                .analyze(rubric, subjectQuery, LlmRequestConfig(settings, searchTool), outputLanguage)
-                                .fold(
-                                    onSuccess = { AnalysisUiState.Success(it) },
-                                    onFailure = { AnalysisUiState.Error(it.toFailure()) },
-                                )
+                        when {
+                            rubric == null -> AnalysisUiState.Error(AnalysisFailure.RubricNotFound)
+
+                            rubric.questionCount == 0 ->
+                                AnalysisUiState.Error(AnalysisFailure.MissingFields(listOf(RequiredFieldId.RubricQuestions)))
+
+                            settings == null -> AnalysisUiState.Error(AnalysisFailure.NotConfigured)
+
+                            else -> {
+                                val searchTool = settingsRepository.loadWebSearch().toolConfig
+                                service
+                                    .analyze(rubric, subjectQuery, LlmRequestConfig(settings, searchTool), outputLanguage)
+                                    .fold(
+                                        onSuccess = { AnalysisUiState.Success(it) },
+                                        onFailure = { AnalysisUiState.Error(it.toFailure()) },
+                                    )
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -98,3 +107,5 @@ class ScoreAnalysisViewModel(
         _uiState.value = AnalysisUiState.Idle
     }
 }
+
+private const val STOP_TIMEOUT_MILLIS = 5_000L

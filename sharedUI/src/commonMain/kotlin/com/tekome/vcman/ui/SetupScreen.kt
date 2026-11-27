@@ -12,12 +12,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -26,32 +34,37 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.tekome.vcman.data.SampleRubric
-import com.tekome.vcman.data.SampleRubrics
+import com.tekome.vcman.presentation.RubricSummary
 import org.jetbrains.compose.resources.stringResource
 import vcman.sharedui.generated.resources.Res
 import vcman.sharedui.generated.resources.setup_analyze
-import vcman.sharedui.generated.resources.setup_load_sample
+import vcman.sharedui.generated.resources.setup_no_rubrics
 import vcman.sharedui.generated.resources.setup_open_settings
-import vcman.sharedui.generated.resources.setup_rubric_text_label
-import vcman.sharedui.generated.resources.setup_rubric_title_label
+import vcman.sharedui.generated.resources.setup_rubric_label
+import vcman.sharedui.generated.resources.setup_rubric_no_questions
 import vcman.sharedui.generated.resources.setup_subject_label
 
+/** [rubricId] is the user's explicit choice; null until they pick one. */
 data class SetupInput(
-    val rubricTitle: String = "",
-    val rubricText: String = "",
+    val rubricId: String? = null,
     val subject: String = "",
 )
 
+/** The chosen rubric if it still exists, otherwise the most recently edited one. */
+internal fun SetupInput.selectedRubric(rubrics: List<RubricSummary>): RubricSummary? =
+    rubrics.firstOrNull { it.id == rubricId } ?: rubrics.maxByOrNull { it.updatedAtEpochMillis }
+
 internal object SetupScreenTags {
-    const val RUBRIC_TITLE = "setup_rubric_title"
-    const val RUBRIC_TEXT = "setup_rubric_text"
-    const val LOAD_SAMPLE = "setup_load_sample"
+    const val RUBRIC_PICKER = "setup_rubric_picker"
+    const val NO_RUBRICS = "setup_no_rubrics"
+    const val RUBRIC_NO_QUESTIONS = "setup_rubric_no_questions"
     const val SUBJECT = "setup_subject"
     const val OPEN_SETTINGS = "setup_open_settings"
     const val ANALYZE = "setup_analyze"
     const val LOADING = "setup_loading"
     const val ERROR = "setup_error"
+
+    fun rubricOption(id: String) = "setup_rubric_option_$id"
 }
 
 @Composable
@@ -59,12 +72,13 @@ fun SetupScreen(
     modifier: Modifier = Modifier,
     input: SetupInput,
     onInputChange: (SetupInput) -> Unit,
+    rubrics: List<RubricSummary>,
     loading: Boolean,
     error: String?,
-    onAnalyze: (rubricTitle: String, rubricText: String, subject: String) -> Unit,
+    onAnalyze: (rubricId: String, subject: String) -> Unit,
     onOpenSettings: () -> Unit,
-    sampleRubric: SampleRubric = SampleRubrics.cryptoBenchScoreText,
 ) {
+    val selected = input.selectedRubric(rubrics)
     Column(
         modifier =
             modifier
@@ -79,33 +93,17 @@ fun SetupScreen(
         ) {
             Text(stringResource(Res.string.setup_open_settings))
         }
-        OutlinedTextField(
-            value = input.rubricTitle,
-            onValueChange = { onInputChange(input.copy(rubricTitle = it)) },
-            label = { Text(stringResource(Res.string.setup_rubric_title_label)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag(SetupScreenTags.RUBRIC_TITLE),
-        )
-        OutlinedTextField(
-            value = input.rubricText,
-            onValueChange = { onInputChange(input.copy(rubricText = it)) },
-            label = { Text(stringResource(Res.string.setup_rubric_text_label)) },
-            minLines = 6,
-            maxLines = 12,
-            modifier = Modifier.fillMaxWidth().testTag(SetupScreenTags.RUBRIC_TEXT),
-        )
-        OutlinedButton(
-            onClick = {
-                onInputChange(
-                    input.copy(
-                        rubricTitle = sampleRubric.title,
-                        rubricText = sampleRubric.text,
-                    ),
-                )
-            },
-            modifier = Modifier.testTag(SetupScreenTags.LOAD_SAMPLE),
-        ) {
-            Text(stringResource(Res.string.setup_load_sample))
+        if (selected == null) {
+            Text(
+                text = stringResource(Res.string.setup_no_rubrics),
+                modifier = Modifier.testTag(SetupScreenTags.NO_RUBRICS),
+            )
+        } else {
+            RubricPicker(
+                rubrics = rubrics,
+                selected = selected,
+                onSelect = { onInputChange(input.copy(rubricId = it.id)) },
+            )
         }
         OutlinedTextField(
             value = input.subject,
@@ -125,14 +123,8 @@ fun SetupScreen(
             )
         }
         Button(
-            onClick = {
-                onAnalyze(
-                    input.rubricTitle,
-                    input.rubricText,
-                    input.subject,
-                )
-            },
-            enabled = !loading,
+            onClick = { selected?.let { onAnalyze(it.id, input.subject) } },
+            enabled = !loading && selected != null && selected.questionCount > 0,
             modifier = Modifier.fillMaxWidth().testTag(SetupScreenTags.ANALYZE),
         ) {
             if (loading) {
@@ -150,6 +142,55 @@ fun SetupScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RubricPicker(
+    rubrics: List<RubricSummary>,
+    selected: RubricSummary,
+    onSelect: (RubricSummary) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = selected.title,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(stringResource(Res.string.setup_rubric_label)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            supportingText =
+                if (selected.questionCount == 0) {
+                    {
+                        Text(
+                            text = stringResource(Res.string.setup_rubric_no_questions),
+                            modifier = Modifier.testTag(SetupScreenTags.RUBRIC_NO_QUESTIONS),
+                        )
+                    }
+                } else {
+                    null
+                },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                    .testTag(SetupScreenTags.RUBRIC_PICKER),
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            rubrics.forEach { rubric ->
+                DropdownMenuItem(
+                    text = { Text(rubric.title) },
+                    onClick = {
+                        expanded = false
+                        onSelect(rubric)
+                    },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                    modifier = Modifier.testTag(SetupScreenTags.rubricOption(rubric.id)),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 @Preview
 private fun SetupScreenPreview() {
@@ -157,11 +198,11 @@ private fun SetupScreenPreview() {
         SetupScreen(
             input = SetupInput(subject = "Bitcoin"),
             onInputChange = {},
+            rubrics = listOf(RubricSummary(id = "demo", title = "Demo", questionCount = 3, updatedAtEpochMillis = 0L)),
             loading = false,
             error = "Vi du thong bao loi",
-            onAnalyze = { _, _, _ -> },
+            onAnalyze = { _, _ -> },
             onOpenSettings = {},
-            sampleRubric = SampleRubric(title = "Demo", text = "Tieu chi 1\nTieu chi 2"),
         )
     }
 }
