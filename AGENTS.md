@@ -203,7 +203,8 @@ Exact versions come from `gradle/libs.versions.toml`. If this table disagrees, t
 | Material3 (Compose) | `sharedUI` | 1.12.0-alpha03 |
 | Navigation Compose Multiplatform | `sharedUI` | 2.9.2 |
 | AndroidX Lifecycle (KMP: `viewmodel`, `-viewmodel-compose`, `-runtime-compose`) | `sharedLogic`, `sharedUI` | 2.11.0 |
-| AndroidX Activity (Compose) | `androidApp` | 1.13.0 |
+| AndroidX Activity (Compose) | `androidApp`, `sharedUI` `androidMain` (`BackHandler` in `PlatformBackHandler`) | 1.13.0 |
+| Navigation Event Compose Multiplatform (`org.jetbrains.androidx.navigationevent:navigationevent-compose`); also pulled in by Compose Multiplatform `ui-backhandler`, so bump it together with `composeMultiplatform` | `sharedUI` `iosMain` (`NavigationBackHandler` in `PlatformBackHandler`) | 1.1.0 |
 | Metro (`dev.zacsweers.metro` plugin + `runtime`, `metrox-viewmodel`, `metrox-viewmodel-compose`); compiler plugin, bump it together with `kotlin` | `sharedLogic`, `sharedUI` | 1.4.5 |
 | Koog (`koog-agents`, `prompt-executor-{anthropic,openai}-client`) | `sharedLogic` | 1.3.0 |
 | Ktor client (core, content-negotiation; engines okhttp / darwin) | `sharedLogic` | 3.3.3 |
@@ -248,11 +249,10 @@ Nothing in this section exists in the code. Each item needs an issue, and anythi
 | 3 | Convention plugins in `build-logic` (included build) | Removes duplicated target/compiler/Android config across `sharedLogic` and `sharedUI` | build |
 | 4 | Logging: Kermit | Multiplatform logging with crash-reporting hooks | `sharedLogic` |
 | 5 | Turbine | Deterministic `Flow`/`StateFlow` assertions in `commonTest` | tests |
-| 6 | Declare the back-handler artifacts `PlatformBackHandler` imports: `androidx.activity:activity-compose` in `sharedUI` `androidMain` (catalog entry exists, used only by `androidApp`) and `org.jetbrains.androidx.navigationevent:navigationevent-compose` in `iosMain` | Today both arrive transitively, so their versions drift like coroutines in #1 | `sharedUI` |
-| 7 | Raise JVM target 11 → 17 | Matches Koog's bytecode and current AGP defaults; removes the inline-function workaround | all modules (ask first) |
-| 8 | Swift-friendly API: SKIE or KMP-NativeCoroutines | Only if Swift code starts consuming `Flow`/`suspend` directly; today Swift only hosts Compose | `sharedUI`/iOS |
+| 6 | Raise JVM target 11 → 17 | Matches Koog's bytecode and current AGP defaults; removes the inline-function workaround | all modules (ask first) |
+| 7 | Swift-friendly API: SKIE or KMP-NativeCoroutines | Only if Swift code starts consuming `Flow`/`suspend` directly; today Swift only hosts Compose | `sharedUI`/iOS |
 
-Already done and no longer on the backlog: Ktor + kotlinx.serialization (issue #7), multiplatform-settings (issue #40), Navigation Compose (issue #40), DI with Metro, web search with a Firecrawl key in Settings (issue #58), persistence with Room 3 + KSP + `sqlite-bundled` (stored rubrics), GitHub Actions CI with separate Linux/macOS runners.
+Already done and no longer on the backlog: Ktor + kotlinx.serialization (issue #7), multiplatform-settings (issue #40), Navigation Compose (issue #40), DI with Metro, web search with a Firecrawl key in Settings (issue #58), persistence with Room 3 + KSP + `sqlite-bundled` (stored rubrics), explicit back-handler dependencies for `PlatformBackHandler` (`activity-compose`, `navigationevent-compose`), GitHub Actions CI with separate Linux/macOS runners.
 
 ## 12. References
 
