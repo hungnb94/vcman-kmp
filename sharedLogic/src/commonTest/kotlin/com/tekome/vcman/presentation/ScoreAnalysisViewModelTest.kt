@@ -156,11 +156,20 @@ class ScoreAnalysisViewModelTest {
         }
 
     @Test
-    fun rubrics_isNullBeforeTheRepositoryAnswers() =
+    fun rubrics_isLoadingBeforeTheRepositoryAnswers() =
         runTest {
             val vm = viewModel()
 
-            assertNull(vm.rubrics.value)
+            assertEquals(RubricOptions.Loading, vm.rubrics.value)
+        }
+
+    @Test
+    fun rubrics_observeFailureIsLoadFailed() =
+        runTest {
+            val vm = viewModel(rubrics = FakeRubricRepository(failOnObserve = true))
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.rubrics.collect {} }
+
+            assertEquals(RubricOptions.LoadFailed, vm.rubrics.value)
         }
 
     @Test
@@ -172,10 +181,12 @@ class ScoreAnalysisViewModelTest {
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.rubrics.collect {} }
 
             assertEquals(
-                listOf(
-                    RubricSummary("empty", "Empty", questionCount = 0, updatedAtEpochMillis = 20L),
-                    RubricSummary(testRubric.id, testRubric.title, questionCount = 3, updatedAtEpochMillis = 10L),
-                    RubricSummary("older", "Older", questionCount = 3, updatedAtEpochMillis = 1L),
+                RubricOptions.Loaded(
+                    listOf(
+                        RubricSummary("empty", "Empty", questionCount = 0, updatedAtEpochMillis = 20L),
+                        RubricSummary(testRubric.id, testRubric.title, questionCount = 3, updatedAtEpochMillis = 10L),
+                        RubricSummary("older", "Older", questionCount = 3, updatedAtEpochMillis = 1L),
+                    ),
                 ),
                 vm.rubrics.value,
             )
@@ -190,7 +201,7 @@ class ScoreAnalysisViewModelTest {
 
             rubrics.delete(testRubric.id)
 
-            assertEquals(emptyList(), vm.rubrics.value)
+            assertEquals(RubricOptions.Loaded(emptyList()), vm.rubrics.value)
         }
 
     @Test
