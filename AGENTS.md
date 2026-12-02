@@ -13,10 +13,11 @@ Guide for AI agents and developers working in this repo. Read **Boundaries** bef
 5. [Coding conventions](#5-coding-conventions)
 6. [Testing](#6-testing)
 7. [Feature: LLM settings and API key](#7-feature-llm-settings-and-api-key)
-8. [Feature: localization (i18n)](#8-feature-localization-i18n)
-9. [Tech stack](#9-tech-stack)
-10. [Roadmap: limitations and modernization backlog](#10-roadmap-limitations-and-modernization-backlog)
-11. [References](#11-references)
+8. [Feature: rubrics](#8-feature-rubrics)
+9. [Feature: localization (i18n)](#9-feature-localization-i18n)
+10. [Tech stack](#10-tech-stack)
+11. [Roadmap: limitations and modernization backlog](#11-roadmap-limitations-and-modernization-backlog)
+12. [References](#12-references)
 
 ## 1. Quick reference
 
@@ -61,18 +62,18 @@ Guide for AI agents and developers working in this repo. Read **Boundaries** bef
 
 Kotlin Multiplatform app (root project `Vcman`, package root `com.tekome.vcman`) for Android and iOS. Web was dropped: there is no `js` target and no `webApp`.
 
-**Status: POC.** One feature exists: LLM score analysis — enter a rubric and a subject in `SetupScreen`, get a `ScoreReportScreen` — plus a Settings screen for the LLM provider, model and API key, and an optional Firecrawl key that turns on web search during analysis (issues #4, #6, #7, #11, #40, #58). Nothing else exists; see **Roadmap**.
+**Status: POC.** Features, on Android and iOS: LLM score analysis — pick a stored rubric and enter a subject in `SetupScreen`, get a `ScoreReportScreen`; rubric CRUD — structured rubrics (rubric → section → weighted question) stored in Room, managed in `RubricListScreen` / `RubricEditorScreen` (section 8); a Settings screen for the LLM provider, model and API key, and an optional Firecrawl key that turns on web search during analysis (issues #4, #6, #7, #11, #40, #58). Nothing else exists; see **Roadmap**.
 
 | Path | Kind | Role | Targets | Depends on |
 |---|---|---|---|---|
-| `sharedLogic` | Gradle module | Pure-Kotlin business logic, ViewModels included | `android`, `iosArm64`, `iosSimulatorArm64` | — |
+| `sharedLogic` | Gradle module | Pure-Kotlin business logic, ViewModels and the Room database included | `android`, `iosArm64`, `iosSimulatorArm64` | — |
 | `sharedUI` | Gradle module | Compose Multiplatform UI for Android and iOS | `android`, `iosArm64`, `iosSimulatorArm64` (static framework `SharedUI`) | `sharedLogic` (`api`) |
 | `androidApp` | Gradle module | Android entry point (`MainActivity`, `VcmanApplication` holds the graph) | — | `sharedUI` |
 | `iosApp` | Xcode project, not Gradle | SwiftUI entry point; hosts `MainViewController()` from `sharedUI` `iosMain` | — | `SharedUI` framework |
 
 `settings.gradle.kts` includes only `:androidApp`, `:sharedLogic` and `:sharedUI`. Build `iosApp` with Xcode.
 
-**Source sets.** `sharedLogic`: `commonMain`, `androidMain`, `iosMain`, `commonTest`, `androidHostTest`, `iosTest`. `sharedUI`: `commonMain`, `iosMain`, `commonTest`, `androidHostTest`, `iosTest`. iOS code goes in the intermediate `iosMain`/`iosTest` created by the default hierarchy template — never in `iosArm64Main`/`iosSimulatorArm64Main`.
+**Source sets.** `sharedLogic`: `commonMain`, `androidMain`, `iosMain`, `commonTest`, `androidHostTest`, `iosTest`. `sharedUI`: `commonMain`, `androidMain`, `iosMain`, `commonTest`, `androidHostTest`, `iosTest`. iOS code goes in the intermediate `iosMain`/`iosTest` created by the default hierarchy template — never in `iosArm64Main`/`iosSimulatorArm64Main`.
 
 ## 4. Architecture
 
@@ -80,31 +81,33 @@ Kotlin Multiplatform app (root project `Vcman`, package root `com.tekome.vcman`)
 
 | Package | Holds | Examples |
 |---|---|---|
-| `domain` | Pure models, no I/O | `ScoreModels.kt`, `LanguageTag` |
-| `data` | I/O, LLM/search clients, storage, prompt building | `ScoreAnalysisService`, `SettingsRepository`, `KoogLlmChats.kt`, `FirecrawlSearchTool` |
-| `presentation` | One `ViewModel` per screen + typed UI state | `ScoreAnalysisViewModel`, `SettingsViewModel`, `AnalysisUiState` |
+| `domain` | Pure models, no I/O | `ScoreModels.kt`, `Rubric.kt` (`Rubric`, `IdGenerator`), `LanguageTag` |
+| `data` | I/O, LLM/search clients, storage, prompt building | `ScoreAnalysisService`, `SettingsRepository`, `KoogLlmChats.kt`, `FirecrawlSearchTool`, `RubricScoreReconciler`; `data.rubric`: `RubricRepository`, `RoomRubricRepository`, `VcmanDatabase` |
+| `presentation` | One `ViewModel` per screen + typed UI state | `ScoreAnalysisViewModel`, `SettingsViewModel`, `RubricListViewModel`, `RubricEditorViewModel`, `AnalysisUiState`, `RubricDraft` |
 | `di` | Metro dependency graph and its platform entry functions | `AppGraph`, `AndroidAppGraph`, `IosAppGraph`, `createAppGraph` |
 
 `sharedUI` (`com.tekome.vcman.ui`) holds stateless Composables only.
 
 **MVVM / unidirectional data flow.** ViewModels live in `sharedLogic` `presentation` (AndroidX Lifecycle KMP `ViewModel`) and expose `StateFlow`; Composables collect it and forward events. Composables own no business logic. This follows Google's architecture guidance, with Hilt replaced by Metro (see **Dependency injection**). ViewModels are created with `metroViewModel()`, never by hand.
 
-**Navigation.** Navigation Compose with type-safe routes `HomeRoute` and `SettingsRoute` in `App.kt`. `SetupInput` is hoisted above the `NavHost` so it survives a trip to Settings. `ScoreAnalysisViewModel` is obtained with `metroViewModel()` in `App`, outside the `NavHost` (owner: Activity / `ComposeUIViewController`), so an in-flight analysis is kept. `SettingsViewModel` is obtained with `metroViewModel()` inside its destination (owner: back-stack entry), so unsaved edits are dropped on Back.
+**Navigation.** Navigation Compose with type-safe routes `HomeRoute`, `SettingsRoute`, `RubricListRoute` and `RubricEditRoute(rubricId: String? = null)` (null = new rubric) in `App.kt`. `SetupInput` (selected rubric id + subject) is hoisted above the `NavHost` so it survives a trip to Settings or the rubric screens. `ScoreAnalysisViewModel` is obtained with `metroViewModel()` in `App`, outside the `NavHost` (owner: Activity / `ComposeUIViewController`), so an in-flight analysis is kept. `SettingsViewModel` and `RubricListViewModel` are obtained with `metroViewModel()` inside their destination (owner: back-stack entry), so unsaved Settings edits are dropped on Back. `RubricEditorViewModel` is an assisted ViewModel created inside its destination with `assistedMetroViewModel(extras = ...)`, the route's `rubricId` put under `RubricEditorViewModel.RubricIdKey` in `MutableCreationExtras(entry.defaultViewModelCreationExtras)` (owner: back-stack entry). The editor leaves with `popBackStack<RubricEditRoute>(inclusive = true)` so a second call cannot pop the list too.
 
-**Window insets.** Each destination owns its insets: Home applies `safeContentPadding()` in `AppContent`, Settings lets its `Scaffold`/`TopAppBar` handle them. Do not put `safeContentPadding()` back on the root `App()`, or app bars cannot draw edge-to-edge.
+**Window insets.** Each destination owns its insets: Home applies `safeContentPadding()` in `AppContent`; Settings and the rubric screens let their `Scaffold`/`TopAppBar` handle them. Do not put `safeContentPadding()` back on the root `App()`, or app bars cannot draw edge-to-edge.
 
 **Dependency injection (Metro).** Metro is a Kotlin compiler plugin (no KSP/KAPT), applied to `sharedLogic` only, so a missing binding fails at compile time.
-- `AppGraph : ViewModelGraph` (`commonMain`, no annotation) holds the shared `@Provides` (`ConnectionTester`, `WebSearchKeyTester`, `ScoreAnalysisService`). `AndroidAppGraph` (`androidMain`, `Context` via `@DependencyGraph.Factory`) and `IosAppGraph` (`iosMain`) extend it and add `SettingsRepository`.
+- `AppGraph : ViewModelGraph` (`commonMain`, no annotation) holds the shared `@Provides`: `ConnectionTester`, `WebSearchKeyTester`, `ScoreAnalysisService`, `CoroutineDispatcher` (`Dispatchers.IO`, no qualifier yet), `Clock` (`Clock.System`), `IdGenerator` (`IdGenerator.Random`, UUIDs), `VcmanDatabase` (`@SingleIn(AppScope::class)`: `BundledSQLiteDriver`, the dispatcher as query context, `RubricSeedCallback`) and `RubricRepository` (`@SingleIn`, `RoomRubricRepository`). `AndroidAppGraph` (`androidMain`, `Context` via `@DependencyGraph.Factory`) and `IosAppGraph` (`iosMain`) extend it and add `SettingsRepository` and the `RoomDatabase.Builder<VcmanDatabase>` from `createRubricDatabaseBuilder(context)` / `createRubricDatabaseBuilder()` (file `vcman.db` in `getDatabasePath` / `NSDocumentDirectory`).
+- `AppViewModelFactory` (`AppGraph.kt`, `@ContributesBinding`) receives both Metro maps: `viewModelProviders` and `assistedFactoryProviders`.
+- Use `Clock` for time, not a `() -> Long`: Metro reads `() -> T` as a provider of `T`.
 - Entry points call the plain per-platform function `createAppGraph(context)` / `createAppGraph()` and pass `graph.metroViewModelFactory` to `AppRoot` (`sharedUI`), which provides `LocalMetroViewModelFactory` and calls `App`. On Android the graph lives in `VcmanApplication` so it survives Activity recreation. `createGraph*` calls are compiler intrinsics: keep them in `sharedLogic`, not in `androidApp`/`sharedUI`.
-- **Add a ViewModel** = put `@Inject @ViewModelKey @ContributesIntoMap(AppScope::class)` on the class and call `metroViewModel<X>()` in its screen. **Add a shared dependency** = one `@Provides` in `AppGraph`; platform-specific ones go in the platform graph. No change to entry points.
-- `createSettingsRepository(...)` is `internal`: only the platform graph calls it.
+- **Add a ViewModel** = put `@Inject @ViewModelKey @ContributesIntoMap(AppScope::class)` on the class and call `metroViewModel<X>()` in its screen. **Add a ViewModel with arguments** = `@AssistedInject` on the class, a nested `@AssistedFactory @ViewModelAssistedFactoryKey(X::class) @ContributesIntoMap(AppScope::class) fun interface Factory : ViewModelAssistedFactory` that reads the arguments from `CreationExtras` (a `CreationExtras.Key` in the companion), and `assistedMetroViewModel(extras = ...)` in the screen (see `RubricEditorViewModel`). **Add a shared dependency** = one `@Provides` in `AppGraph`; platform-specific ones go in the platform graph. No change to entry points.
+- `createSettingsRepository(...)` and `createRubricDatabaseBuilder(...)` are `internal`: only the platform graph calls them. `RoomRubricRepository` and `RubricSeedCallback` are `internal` too.
 - Injected constructors have no default arguments: Metro silently falls back to a default when a binding is missing, which would hide the `[Metro/MissingBinding]` compile error. Tests pass fakes explicitly.
 
 **`expect`/`actual` vs interface.**
-- `expect`/`actual` for small, stateless platform facts or platform singletons, where the compiler must force every target to implement it (e.g. `Platform.kt`). Factories whose signatures differ per platform are plain per-platform functions instead (e.g. `createSettingsRepository(context)` in `androidMain`, `createSettingsRepository()` in `iosMain`, `createAppGraph(context)` / `createAppGraph()`).
-- A `commonMain` interface with per-platform implementations for anything with state, logic or a need to be faked in tests (e.g. `SettingsRepository`, `WebSearchTool`, `LlmChat`; `SecretKeyProvider` is the same idea inside `androidMain`). Do not mix both mechanisms for the same concern.
+- `expect`/`actual` for small, stateless platform facts or platform singletons, where the compiler must force every target to implement it (e.g. `PlatformBackHandler` in `sharedUI`: `BackHandler` on Android, `NavigationBackHandler` on iOS; `VcmanDatabaseConstructor`, whose `actual` Room generates). `Platform.kt` (`getPlatform()`) still exists but has no caller since the web sample was removed. Factories whose signatures differ per platform are plain per-platform functions instead (e.g. `createSettingsRepository(context)` in `androidMain`, `createSettingsRepository()` in `iosMain`, `createAppGraph(context)` / `createAppGraph()`).
+- A `commonMain` interface with per-platform implementations for anything with state, logic or a need to be faked in tests (e.g. `SettingsRepository`, `RubricRepository`, `WebSearchTool`, `LlmChat`; `SecretKeyProvider` is the same idea inside `androidMain`). Do not mix both mechanisms for the same concern.
 
-**Coroutines.** Inject `CoroutineDispatcher` through the constructor with a default (see `StoredSettingsRepository`); never hard-code `Dispatchers.*` inside a function body. Rethrow `CancellationException` — never swallow it in a `catch (e: Exception)`. Work runs in `viewModelScope`; no `GlobalScope`.
+**Coroutines.** Inject `CoroutineDispatcher` through the constructor with a default (see `StoredSettingsRepository`), or take the graph's `CoroutineDispatcher` (as the Room database does); never hard-code `Dispatchers.*` inside a function body. Rethrow `CancellationException` — never swallow it in a `catch (e: Exception)`. Work runs in `viewModelScope`; no `GlobalScope`.
 
 ## 5. Coding conventions
 
@@ -121,12 +124,14 @@ Kotlin Multiplatform app (root project `Vcman`, package root `com.tekome.vcman`)
 | Source set | Runs on | Gradle task | Use for |
 |---|---|---|---|
 | `commonTest` | every target | (part of each task below) | Shared logic and locale-independent UI tests (`kotlin.test`, `runTest`, `runComposeUiTest`) |
-| `androidHostTest` | host JVM (Robolectric for UI) | `testAndroidHostTest` | Android-only code, exact-text locale tests, crypto with a software key |
+| `androidHostTest` | host JVM (Robolectric for UI) | `testAndroidHostTest` | Android-only code, exact-text locale tests, crypto with a software key, `StateRestorationTester` and system Back tests |
 | `iosTest` | iOS simulator | `iosSimulatorArm64Test` | iOS-only code |
 
 - **Fakes, not mocks.** Hand-written fakes of the `commonMain` interfaces (plus `MapSettings` and Ktor `MockEngine`); JVM-only mocking libraries do not run on Native and must not be added.
 - Coroutine tests use `runTest` and inject a `TestDispatcher`.
-- ViewModel tests construct the ViewModel directly with fakes. UI tests that navigate to Settings provide `LocalMetroViewModelFactory` with `TestViewModelFactory(X::class to { ... })` (fresh instance per `create`). `AppGraphTest` (`sharedLogic` `commonTest`) builds `TestAppGraph : AppGraph` with a fake `SettingsRepository` and checks that every ViewModel can be created.
+- ViewModel tests construct the ViewModel directly with fakes (`FakeRubricRepository` for rubrics). UI tests that navigate to Settings or the rubric screens provide `LocalMetroViewModelFactory` with `TestViewModelFactory(X::class to { ... }, assisted = mapOf(RubricEditorViewModel::class to { extras -> ... }))` (fresh instance per `create`; `assisted` mirrors `assistedMetroViewModel` and reads arguments from `CreationExtras`). `AppGraphTest` (`sharedLogic` `commonTest`) builds `TestAppGraph : AppGraph` with a fake `SettingsRepository` and an in-memory database builder, and checks that every ViewModel, assisted ones included, can be created.
+- **Room tests** run against a real database in `commonTest` (`RoomRubricRepositoryTest`): `inMemoryDatabaseBuilder()` / `fileDatabaseBuilder(path)` (`expect` in `TestDatabases.kt`, `actual` in `androidHostTest` and `iosTest`) + `buildForTest(dispatcher)` with `BundledSQLiteDriver` and the seed callback. On the host JVM the Android `sqlite-bundled` artifact cannot load its native library, so `sharedLogic` `androidHostTest` adds `sqlite-bundled-jvm`.
+- `StateRestorationTester` is not implemented on iOS (`NotImplementedError`), so state-restoration tests live in `sharedUI` `androidHostTest` (`SetupStateRestorationTest`).
 - Things that cannot run in tests need a manual check on a real device: Android Keystore and iOS Keychain persistence (kill the app, reopen, settings are still there).
 
 ## 7. Feature: LLM settings and API key
@@ -146,13 +151,27 @@ Kotlin Multiplatform app (root project `Vcman`, package root `com.tekome.vcman`)
   - Prompt: `PromptBuilder.buildSystemPrompt(rubric, webSearchAvailable)` adds `<web_search_policy>` only when a tool is attached.
 - **Security model — bring your own key, personal/dev use only.** The app calls the provider directly from the device with the user's own key; there is no backend. That is acceptable for a personal/POC build. It is **not** acceptable for a public App Store / Play Store release that ships or provisions a shared key: anything in the binary or on the device can be extracted, so a shared key must sit behind a backend proxy that authenticates users and enforces quotas.
 
-## 8. Feature: localization (i18n)
+## 8. Feature: rubrics
+
+- **Where:** `sharedLogic` `domain/Rubric.kt`, `data/rubric/` (entities, `RubricDao`, `VcmanDatabase`, `RubricRepository` + `RoomRubricRepository`, `RubricSeedCallback`), `data/SampleRubrics.kt`, `data/PromptBuilder.kt`, `data/ScoreEnvelope.kt`, `data/RubricScoreReconciler.kt`, and `presentation` (`RubricListViewModel`, `RubricEditorViewModel`, `RubricDraft`, `RubricEditorActions`, `RubricSummary`); UI in `sharedUI/ui/RubricListScreen.kt`, `RubricEditorScreen.kt`, `RubricText.kt`, plus the picker in `SetupScreen.kt`.
+- **Model:** `Rubric(id, title, description, sections, updatedAtEpochMillis)` → `RubricSection(id, name, questions)` → `RubricQuestion(id, text, weight, guidance)`. Order is list order. IDs are `String`s from the injected `IdGenerator`. A question's max points = `weight × 10` (`rawScore` is 0–10).
+- **Storage (Room 3, schema v1):** tables `rubric`, `rubric_section` (`rubric_id` FK, `ON DELETE CASCADE`, `position`) and `rubric_question` (`section_id` FK, `ON DELETE CASCADE`, `position`), read through `@Embedded` + `@Relation` and sorted by `position` in the mapper. `exportSchema = true`; the JSON in `sharedLogic/schemas/` is committed — a schema change needs a version bump and a migration. Entities never leave `data`.
+  - `save` replaces the whole tree in one `withWriteTransaction`: update-or-insert the rubric, delete its sections (questions cascade), insert sections and questions again. It uses `@Update` then `@Insert`, not `@Upsert`: `@Upsert` detects the conflict from the SQLite exception message, which is null on the Android host-test stubs.
+  - Seed: `RubricSeedCallback.onCreate` inserts `SampleRubrics.cryptoBenchScore` (5 sections V/C/M/A/N, max 30/29/10/10/25) with raw SQL built from the entity's table/column constants. `onCreate` runs only when the database file is created, so a deleted sample never comes back.
+- **Validation (`RubricDraft.errors`, typed `RubricFieldError`):** blank title, blank section name, blank question text, weight not a number (`,` or `.` as decimal separator), weight ≤ 0 or > 100 (`QuestionDraft.MAX_WEIGHT`). Save is disabled while errors exist. A rubric with no sections or questions can be saved; it just cannot be analyzed. Errors map to text in `RubricText.kt`.
+- **Editor:** `RubricEditorUiState` = `Loading` / `NotFound` / `LoadFailed` / `Editing(draft, isNew, isDirty, saveStatus)`. Questions are edited in a dialog; sections and questions move with up/down buttons (no drag). Back with unsaved changes asks to discard (`PlatformBackHandler`). Deleting a rubric from the list asks for confirmation.
+- **Analysis:** `ScoreAnalysisViewModel.analyze(rubricId, subjectQuery, language)` loads the rubric from `RubricRepository` (missing → `AnalysisFailure.RubricNotFound`; 0 questions → `MissingFields(RubricQuestions)`) and calls `ScoreAnalysisService.analyze(rubric, …)`.
+  - Prompt: `PromptBuilder.buildSystemPrompt(rubric, webSearchAvailable)` renders `<rubric>` / `<section name=…>` / `<question id=… weight=…>` (with `<guidance>` when present), XML-escaping user text. The JSON schema asks only for `{subjectName, overallSummary, scores: [{id, rawScore, comment, sourceUrl}]}`; `decodeScoreReport` parses that into `ScoreEnvelope`.
+  - `RubricScoreReconciler` builds the report: sections, labels and weights come from the stored rubric; the model only gives `rawScore`, `comment`, `sourceUrl`. Empty `scores` → `AmbiguousSubject`; a question with no score or a `rawScore` outside 0–10 → `InvalidResponse`; unknown ids are ignored; for a duplicate id the first score wins; sections without questions are left out of the report.
+- **Setup selection:** `SetupInput(rubricId, subject)` is kept with `rememberSaveable` (not across an app restart). If `rubricId` is null or no longer exists (e.g. deleted), the rubric with the newest `updatedAt` is selected. Analyze is disabled while loading, with no rubric, or when the selected rubric has 0 questions.
+
+## 9. Feature: localization (i18n)
 
 Languages: `en` (default and fallback) and `vi`. The UI follows the device language only (no in-app switcher); any other language falls back to `en`. Uses Compose Resources, no extra library.
 
 - **Strings:** `sharedUI/src/commonMain/composeResources/values/strings.xml` (en) and `values-vi/strings.xml`, one file per locale. Read with `stringResource(Res.string.<key>)` (`vcman.sharedui.generated.resources.Res`).
 - **No hard-coded user-facing text** in Composables; only `@Preview` and test data may use literals. Dynamic values use positional placeholders (`%1$s`, `%1$d`), never concatenation.
-- **ViewModels never return display strings.** They emit typed data (`AnalysisFailure`, `RequiredFieldId`, `SettingsFieldError`, `ConnectionTestResult`); `sharedUI/ui/AnalysisFailureText.kt` and `SettingsText.kt` map it to resources with an exhaustive `when` (no `else`), so a new case will not build without a message. Provider labels use one format string (`settings_provider_option`) plus `brand`.
+- **ViewModels never return display strings.** They emit typed data (`AnalysisFailure`, `RequiredFieldId`, `SettingsFieldError`, `ConnectionTestResult`, `RubricFieldError`); `sharedUI/ui/AnalysisFailureText.kt`, `SettingsText.kt` and `RubricText.kt` map it to resources with an exhaustive `when` (no `else`), so a new case will not build without a message. Provider labels use one format string (`settings_provider_option`) plus `brand`.
 - **LLM answer language** = the `content_language_tag` resource, exposed by `rememberContentLanguage()` and passed as `LanguageTag` through `ScoreAnalysisViewModel.analyze` → `ScoreAnalysisService.analyze` → `PromptBuilder.buildUserPrompt`. Reports already received are not re-translated when the locale changes.
 - **Score decimal separator** = the `decimal_separator` resource (`formatScore(value, separator)`); minimal formatting, not CLDR.
 - **Vietnamese glossary:** rubric = "rubric", score = "điểm", weight = "trọng số". Always write Vietnamese with diacritics.
@@ -161,7 +180,7 @@ Languages: `en` (default and fallback) and `vi`. The UI follows the device langu
 - **Locale tests:** exact-text assertions only in `androidHostTest` (`LocalizedUiTest`, Robolectric `@Config(qualifiers = ...)`); `commonTest` asserts locale-independent facts only.
 - **Android `app_name`** is a brand name (`translatable="false"` in `androidApp/src/main/res/values/strings.xml`).
 
-## 9. Tech stack
+## 10. Tech stack
 
 Exact versions come from `gradle/libs.versions.toml`. If this table disagrees, that file wins.
 
@@ -207,7 +226,7 @@ Exact versions come from `gradle/libs.versions.toml`. If this table disagrees, t
 | Robolectric | `sharedUI` `androidHostTest` | 4.15.1 |
 | `sqlite-bundled-jvm` (host native SQLite so `BundledSQLiteDriver` runs on the host JVM) | `sharedLogic` `androidHostTest` | 2.7.1 |
 
-## 10. Roadmap: limitations and modernization backlog
+## 11. Roadmap: limitations and modernization backlog
 
 Nothing in this section exists in the code. Each item needs an issue, and anything that adds a dependency or plugin needs approval first (**Boundaries**). Pick the latest stable version and check it against Kotlin / Compose Multiplatform / AGP above before adding it to the catalog.
 
@@ -216,7 +235,7 @@ Nothing in this section exists in the code. Each item needs an issue, and anythi
 | Gap | Today | Next step |
 |---|---|---|
 | Web feature | Dropped: no `js` target, no `webApp`, no web UI | If web comes back, decide a React UI over a Kotlin/JS `sharedLogic` vs. a Compose `wasmJs` target (new target: ask first) |
-| Saved rubrics / analysis history | Rubric, subject and report are in memory only (`rememberSaveable` survives process death, not an app restart); only LLM settings persist | Add a KMP database (see below) |
+| Analysis history | Rubrics persist in Room (section 8); the subject, the rubric choice and the report are in memory only (`rememberSaveable` survives process death, not an app restart) | Add history tables to `VcmanDatabase` (questions already have stable ids); consider diff-based rubric save or rubric versions first, since save replaces the tree |
 | Public release | Bring-your-own-key only (section 7) | Backend proxy holding the key |
 
 **Engineering backlog (ordered by value / effort)**
@@ -228,13 +247,13 @@ Nothing in this section exists in the code. Each item needs an issue, and anythi
 | 3 | Convention plugins in `build-logic` (included build) | Removes duplicated target/compiler/Android config across `sharedLogic` and `sharedUI` | build |
 | 4 | Logging: Kermit | Multiplatform logging with crash-reporting hooks | `sharedLogic` |
 | 5 | Turbine | Deterministic `Flow`/`StateFlow` assertions in `commonTest` | tests |
-| 6 | Persistence: Room KMP or SQLDelight (both support JS/WasmJS now) | Needed for rubric/analysis history | `sharedLogic` |
+| 6 | Declare the back-handler artifacts `PlatformBackHandler` imports: `androidx.activity:activity-compose` in `sharedUI` `androidMain` (catalog entry exists, used only by `androidApp`) and `org.jetbrains.androidx.navigationevent:navigationevent-compose` in `iosMain` | Today both arrive transitively, so their versions drift like coroutines in #1 | `sharedUI` |
 | 7 | Raise JVM target 11 → 17 | Matches Koog's bytecode and current AGP defaults; removes the inline-function workaround | all modules (ask first) |
 | 8 | Swift-friendly API: SKIE or KMP-NativeCoroutines | Only if Swift code starts consuming `Flow`/`suspend` directly; today Swift only hosts Compose | `sharedUI`/iOS |
 
-Already done and no longer on the backlog: Ktor + kotlinx.serialization (issue #7), multiplatform-settings (issue #40), Navigation Compose (issue #40), DI with Metro, web search with a Firecrawl key in Settings (issue #58), GitHub Actions CI with separate Linux/macOS runners.
+Already done and no longer on the backlog: Ktor + kotlinx.serialization (issue #7), multiplatform-settings (issue #40), Navigation Compose (issue #40), DI with Metro, web search with a Firecrawl key in Settings (issue #58), persistence with Room 3 + KSP + `sqlite-bundled` (stored rubrics), GitHub Actions CI with separate Linux/macOS runners.
 
-## 11. References
+## 12. References
 
 - Kotlin Multiplatform project structure / hierarchy: https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html
 - `expect`/`actual` and platform APIs: https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html, https://kotlinlang.org/docs/multiplatform/multiplatform-connect-to-apis.html
@@ -245,4 +264,4 @@ Already done and no longer on the backlog: Ktor + kotlinx.serialization (issue #
 - Library search: https://klibs.io
 
 ---
-Last verified against the repo on 2026-10-12 (Kotlin 2.4.20, AGP 9.1.1, Compose Multiplatform 1.12.1, Koog 1.3.0, Metro 1.4.5, Ktor 3.3.3, kotlinx.serialization 1.11.0).
+Last verified against the repo on 2026-11-27 (Kotlin 2.4.20, AGP 9.1.1, Compose Multiplatform 1.12.1, Koog 1.3.0, Metro 1.4.5, Ktor 3.3.3, kotlinx.serialization 1.11.0, Room 3.0.3, KSP 2.3.14, AndroidX SQLite 2.7.1).

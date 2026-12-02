@@ -13,14 +13,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.tekome.vcman.presentation.AnalysisFailure
 import com.tekome.vcman.presentation.AnalysisUiState
+import com.tekome.vcman.presentation.RubricEditorViewModel
+import com.tekome.vcman.presentation.RubricListViewModel
 import com.tekome.vcman.presentation.RubricSummary
 import com.tekome.vcman.presentation.ScoreAnalysisViewModel
 import com.tekome.vcman.presentation.SettingsViewModel
+import com.tekome.vcman.ui.RubricEditorScreen
+import com.tekome.vcman.ui.RubricListScreen
 import com.tekome.vcman.ui.ScoreReportScreen
 import com.tekome.vcman.ui.SettingsScreen
 import com.tekome.vcman.ui.SetupInput
@@ -29,6 +35,7 @@ import com.tekome.vcman.ui.asText
 import com.tekome.vcman.ui.rememberContentLanguage
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
 import dev.zacsweers.metrox.viewmodel.MetroViewModelFactory
+import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.serialization.Serializable
 
@@ -37,6 +44,15 @@ internal data object HomeRoute
 
 @Serializable
 internal data object SettingsRoute
+
+@Serializable
+internal data object RubricListRoute
+
+/** [rubricId] null = create a new rubric. */
+@Serializable
+internal data class RubricEditRoute(
+    val rubricId: String? = null,
+)
 
 @Composable
 fun AppRoot(viewModelFactory: MetroViewModelFactory) {
@@ -66,7 +82,7 @@ internal fun App(viewModel: ScoreAnalysisViewModel = metroViewModel()) {
 @Composable
 internal fun AppContent(
     uiState: AnalysisUiState,
-    rubrics: List<RubricSummary>,
+    rubrics: List<RubricSummary>?,
     onAnalyze: (rubricId: String, subject: String) -> Unit,
     onAnalyzeAgain: () -> Unit,
     modifier: Modifier = Modifier,
@@ -98,6 +114,7 @@ internal fun AppContent(
                             onOpenSettings()
                             navController.navigate(SettingsRoute)
                         },
+                        onManageRubrics = { navController.navigate(RubricListRoute) },
                     )
                 }
 
@@ -125,6 +142,36 @@ internal fun AppContent(
                 onTestConnection = settingsViewModel::testConnection,
                 onTestWebSearchKey = settingsViewModel::testWebSearchKey,
                 onBack = { navController.popBackStack() },
+            )
+        }
+        composable<RubricListRoute> {
+            val listViewModel: RubricListViewModel = metroViewModel()
+            val state by listViewModel.uiState.collectAsStateWithLifecycle()
+            RubricListScreen(
+                modifier = modifier,
+                state = state,
+                onBack = { navController.popBackStack<RubricListRoute>(inclusive = true) },
+                onCreate = { navController.navigate(RubricEditRoute()) },
+                onOpen = { navController.navigate(RubricEditRoute(it)) },
+                onDelete = listViewModel::delete,
+            )
+        }
+        composable<RubricEditRoute> { entry ->
+            val route = entry.toRoute<RubricEditRoute>()
+            val editorViewModel: RubricEditorViewModel =
+                assistedMetroViewModel(
+                    extras =
+                        MutableCreationExtras(entry.defaultViewModelCreationExtras).apply {
+                            route.rubricId?.let { set(RubricEditorViewModel.RubricIdKey, it) }
+                        },
+                )
+            val state by editorViewModel.uiState.collectAsStateWithLifecycle()
+            RubricEditorScreen(
+                modifier = modifier,
+                state = state,
+                actions = editorViewModel,
+                // Popping by route, not popBackStack(), so a second call (Saved + back tap) cannot pop the list too.
+                onLeave = { navController.popBackStack<RubricEditRoute>(inclusive = true) },
             )
         }
     }

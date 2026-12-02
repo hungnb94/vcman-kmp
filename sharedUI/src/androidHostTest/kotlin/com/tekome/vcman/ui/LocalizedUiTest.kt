@@ -2,6 +2,7 @@ package com.tekome.vcman.ui
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -20,6 +21,8 @@ import com.tekome.vcman.domain.QuestionScoreResult
 import com.tekome.vcman.domain.ScoreSectionResult
 import com.tekome.vcman.presentation.AnalysisFailure
 import com.tekome.vcman.presentation.AnalysisUiState
+import com.tekome.vcman.presentation.RubricListUiState
+import com.tekome.vcman.presentation.RubricSummary
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -134,6 +137,51 @@ class LocalizedUiTest : ComposeUiTestRunner() {
             onNodeWithTag(SetupScreenTags.ANALYZE).assertTextEquals("Analyze")
             onNodeWithTag(SetupScreenTags.ERROR).assertTextEquals("The AI service rejected the request (HTTP 401).")
             assertEquals("en", language().value)
+        }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.showRubricList() {
+        setContent {
+            RubricListScreen(
+                state = RubricListUiState.Content(listOf(RubricSummary("r", "Crypto", questionCount = 7, updatedAtEpochMillis = 0L))),
+                onBack = {},
+                onCreate = {},
+                onOpen = {},
+                onDelete = {},
+            )
+        }
+        waitForIdle()
+    }
+
+    @Test
+    @Config(qualifiers = "vi")
+    fun vietnamese_rubricListUsesVietnameseText() =
+        runComposeUiTest {
+            showRubricList()
+
+            onNodeWithTag(RubricListScreenTags.TITLE).assertTextEquals("Danh sách rubric")
+            onNodeWithTag(RubricListScreenTags.CREATE).assertTextEquals("Tạo rubric")
+            onNodeWithTag(RubricListScreenTags.item("r")).assertTextContains("Số câu hỏi: 7")
+            onNodeWithTag(RubricListScreenTags.delete("r")).assertContentDescriptionEquals("Xóa rubric Crypto")
+        }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun english_rubricListUsesEnglishText() =
+        runComposeUiTest {
+            showRubricList()
+
+            onNodeWithTag(RubricListScreenTags.TITLE).assertTextEquals("Rubrics")
+            onNodeWithTag(RubricListScreenTags.CREATE).assertTextEquals("New rubric")
+            onNodeWithTag(RubricListScreenTags.item("r")).assertTextContains("Questions: 7")
+        }
+
+    @Test
+    @Config(qualifiers = "vi")
+    fun vietnamese_setupOffersRubricManagement() =
+        runComposeUiTest {
+            showSetupWithApiError()
+
+            onNodeWithTag(SetupScreenTags.MANAGE_RUBRICS).assertTextEquals("Quản lý rubric")
         }
 
     private fun androidx.compose.ui.test.ComposeUiTest.showSettings(state: SettingsUiState) {

@@ -33,11 +33,12 @@ class ScoreAnalysisViewModel(
     private val _uiState = MutableStateFlow<AnalysisUiState>(AnalysisUiState.Idle)
     val uiState: StateFlow<AnalysisUiState> = _uiState.asStateFlow()
 
-    val rubrics: StateFlow<List<RubricSummary>> =
+    /** Null until the repository first answers, so the UI can tell "loading" from "no rubrics". */
+    val rubrics: StateFlow<List<RubricSummary>?> =
         rubricRepository
             .observeAll()
-            .map { rubrics -> rubrics.map { it.toSummary() } }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), emptyList())
+            .map<_, List<RubricSummary>?> { rubrics -> rubrics.map { it.toSummary() } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
 
     private var analyzeJob: Job? = null
 
