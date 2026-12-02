@@ -174,6 +174,7 @@ Exact versions come from `gradle/libs.versions.toml`. If this table disagrees, t
 | Gradle wrapper (configuration cache + build cache on in `gradle.properties`) | 9.5.1 |
 | Android compileSdk / targetSdk / minSdk | 37 / 37 / 27 |
 | JVM target (all modules) | 11 |
+| KSP (`com.google.devtools.ksp`; runs the Room compiler for `android`, `iosArm64`, `iosSimulatorArm64`) | 2.3.14 |
 
 **Shared libraries**
 
@@ -191,6 +192,8 @@ Exact versions come from `gradle/libs.versions.toml`. If this table disagrees, t
 | kotlinx.coroutines core | `sharedLogic` | **transitive, not declared** — 1.10.2 on `android`/`ios*` |
 | multiplatform-settings (+ `-coroutines`; `-datastore` in `androidMain`) | `sharedLogic` | 1.3.0 |
 | AndroidX DataStore Preferences | `sharedLogic` `androidMain` | 1.2.1 |
+| Room 3 (`androidx.room3` plugin + `room3-runtime`, `room3-compiler` via KSP; schema JSON in `sharedLogic/schemas`) | `sharedLogic` | 3.0.3 |
+| AndroidX SQLite bundled driver (`sqlite-bundled`) | `sharedLogic` | 2.7.1 |
 
 **Testing**
 
@@ -202,6 +205,7 @@ Exact versions come from `gradle/libs.versions.toml`. If this table disagrees, t
 | multiplatform-settings-test (`MapSettings`) | `sharedLogic` `commonTest` | 1.3.0 |
 | Compose UI test (`runComposeUiTest`) | `sharedUI` `commonTest` | 1.12.1 |
 | Robolectric | `sharedUI` `androidHostTest` | 4.15.1 |
+| `sqlite-bundled-jvm` (host native SQLite so `BundledSQLiteDriver` runs on the host JVM) | `sharedLogic` `androidHostTest` | 2.7.1 |
 
 ## 10. Roadmap: limitations and modernization backlog
 
