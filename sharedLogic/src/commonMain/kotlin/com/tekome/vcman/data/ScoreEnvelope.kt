@@ -24,7 +24,7 @@ internal data class QuestionScore(
     val sourceUrl: String? = null,
 )
 
-internal fun decodeScoreReport(raw: String): ScoreEnvelope {
+internal fun decodeScoreEnvelope(raw: String): ScoreEnvelope {
     val candidates = findBalancedBraceCandidates(raw).sortedByDescending { it.length }.toList()
     if (candidates.isEmpty()) {
         throw AnalysisException(AnalysisError.InvalidResponse("LLM response does not contain a JSON object"))

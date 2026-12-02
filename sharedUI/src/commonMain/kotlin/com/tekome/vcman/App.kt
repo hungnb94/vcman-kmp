@@ -22,7 +22,7 @@ import com.tekome.vcman.presentation.AnalysisFailure
 import com.tekome.vcman.presentation.AnalysisUiState
 import com.tekome.vcman.presentation.RubricEditorViewModel
 import com.tekome.vcman.presentation.RubricListViewModel
-import com.tekome.vcman.presentation.RubricSummary
+import com.tekome.vcman.presentation.RubricOptions
 import com.tekome.vcman.presentation.ScoreAnalysisViewModel
 import com.tekome.vcman.presentation.SettingsViewModel
 import com.tekome.vcman.ui.RubricEditorScreen
@@ -82,7 +82,7 @@ internal fun App(viewModel: ScoreAnalysisViewModel = metroViewModel()) {
 @Composable
 internal fun AppContent(
     uiState: AnalysisUiState,
-    rubrics: List<RubricSummary>?,
+    rubrics: RubricOptions,
     onAnalyze: (rubricId: String, subject: String) -> Unit,
     onAnalyzeAgain: () -> Unit,
     modifier: Modifier = Modifier,

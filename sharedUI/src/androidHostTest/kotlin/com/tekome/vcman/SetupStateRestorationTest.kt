@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.text.AnnotatedString
 import com.tekome.vcman.presentation.AnalysisUiState
+import com.tekome.vcman.presentation.RubricOptions
 import com.tekome.vcman.ui.ComposeUiTestRunner
 import com.tekome.vcman.ui.SetupScreenTags
 import com.tekome.vcman.ui.pickRubric
@@ -31,7 +32,7 @@ class SetupStateRestorationTest : ComposeUiTestRunner() {
             restorationTester.setContent {
                 AppContent(
                     uiState = AnalysisUiState.Idle,
-                    rubrics = rubrics,
+                    rubrics = RubricOptions.Loaded(rubrics),
                     onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )

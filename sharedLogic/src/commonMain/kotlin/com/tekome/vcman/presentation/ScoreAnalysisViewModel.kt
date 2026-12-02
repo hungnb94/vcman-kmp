@@ -15,11 +15,8 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 @Inject
@@ -33,12 +30,13 @@ class ScoreAnalysisViewModel(
     private val _uiState = MutableStateFlow<AnalysisUiState>(AnalysisUiState.Idle)
     val uiState: StateFlow<AnalysisUiState> = _uiState.asStateFlow()
 
-    /** Null until the repository first answers, so the UI can tell "loading" from "no rubrics". */
-    val rubrics: StateFlow<List<RubricSummary>?> =
-        rubricRepository
-            .observeAll()
-            .map<_, List<RubricSummary>?> { rubrics -> rubrics.map { it.toSummary() } }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
+    val rubrics: StateFlow<RubricOptions> =
+        rubricRepository.summaryState(
+            scope = viewModelScope,
+            loading = RubricOptions.Loading,
+            failed = RubricOptions.LoadFailed,
+            loaded = RubricOptions::Loaded,
+        )
 
     private var analyzeJob: Job? = null
 
@@ -108,5 +106,3 @@ class ScoreAnalysisViewModel(
         _uiState.value = AnalysisUiState.Idle
     }
 }
-
-private const val STOP_TIMEOUT_MILLIS = 5_000L
