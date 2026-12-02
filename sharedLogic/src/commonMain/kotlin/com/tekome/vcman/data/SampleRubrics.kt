@@ -23,8 +23,10 @@ object SampleRubrics {
             title = "Crypto Bench Score",
             description =
                 "Score the subject project against 5 sections (0-10 per question, weighted). " +
-                    "Compare it to well-known benchmarks (e.g. BTC, ETH). Do not guess: mark " +
-                    "unavailable data as not available instead of scoring it.",
+                    "Compare it to well-known benchmarks (e.g. BTC, ETH). Scale: 9-10 excellent, " +
+                    "verifiable evidence beating the benchmark; 7-8 good; 5-6 average, incomplete data; " +
+                    "3-4 weak or red flags; 1-2 very weak or abandoned; 0 nothing found or not verifiable. " +
+                    "Do not guess: score unavailable data 0 and say it is not available in the comment.",
             sections =
                 listOf(
                     section(
