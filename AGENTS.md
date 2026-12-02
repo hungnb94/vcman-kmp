@@ -24,17 +24,14 @@ Guide for AI agents and developers working in this repo. Read **Boundaries** bef
 |---|---|
 | Check toolchain | `./gradlew --version` (no local Gradle/JDK install needed) |
 | Build Android | `./gradlew :androidApp:assembleDebug` |
-| Run web | `npm install && npm run start` (builds `sharedLogic` JS, then Vite dev server) |
 | Run iOS | Open `iosApp/` in Xcode and run (macOS + Xcode; simulator needs Apple Silicon) |
 | Test Android/JVM | `./gradlew :sharedUI:testAndroidHostTest :sharedLogic:testAndroidHostTest` |
-| Test web | `./gradlew :sharedLogic:jsTest` |
 | Test iOS | `./gradlew :sharedUI:iosSimulatorArm64Test :sharedLogic:iosSimulatorArm64Test` |
 | Test everything (macOS) | `./gradlew allTests` |
 | Resolved version of a dependency | `./gradlew :sharedLogic:dependencyInsight --configuration androidRuntimeClasspath --dependency <name>` |
 
-- Node.js (includes npm) is required for the web app: https://nodejs.org/en/download
 - The Android SDK path goes in `local.properties` (`sdk.dir=...`), which is never committed.
-- CI (`.github/workflows/ci.yml`) runs the three test rows above as independent jobs `android-jvm`, `js` and `ios` on every PR to `main` and every push to `main`. `android-jvm` and `ios` pass `--continue`. A job's `name:` is its PR status-check name, so check branch protection before renaming one.
+- CI (`.github/workflows/ci.yml`) runs the two test rows above as independent jobs `android-jvm` and `ios` on every PR to `main` and every push to `main`. `android-jvm` and `ios` pass `--continue`. A job's `name:` is its PR status-check name, so check branch protection before renaming one.
 
 ## 2. Boundaries
 
@@ -42,7 +39,7 @@ Guide for AI agents and developers working in this repo. Read **Boundaries** bef
 - Use the `./gradlew` wrapper.
 - Provide new dependencies through the Metro graph (`com.tekome.vcman.di`); never construct repositories or services in entry points or Composables.
 - Declare every JVM/Kotlin dependency in `gradle/libs.versions.toml` and reference it as `libs.*`.
-- Keep `sharedLogic` compiling for all three targets (`android`, `ios*`, `js`).
+- Keep `sharedLogic` compiling for both platforms (`android`, `ios*`).
 - Run the tests for every target you touched before reporting work as done.
 - Update **Tech stack** when you change a version in the catalog, and **Roadmap** when you install or drop something listed there.
 
@@ -62,25 +59,24 @@ Guide for AI agents and developers working in this repo. Read **Boundaries** bef
 
 ## 3. Project overview
 
-Kotlin Multiplatform app (root project `Vcman`, package root `com.tekome.vcman`) for Android, iOS and Web.
+Kotlin Multiplatform app (root project `Vcman`, package root `com.tekome.vcman`) for Android and iOS. Web was dropped: there is no `js` target and no `webApp`.
 
-**Status: POC.** One feature exists, on Android and iOS only: LLM score analysis — enter a rubric and a subject in `SetupScreen`, get a `ScoreReportScreen` — plus a Settings screen for the LLM provider, model and API key, and an optional Firecrawl key that turns on web search during analysis (issues #4, #6, #7, #11, #40, #58). `webApp` is still the wizard `Greeting` sample. Nothing else exists; see **Roadmap**.
+**Status: POC.** One feature exists: LLM score analysis — enter a rubric and a subject in `SetupScreen`, get a `ScoreReportScreen` — plus a Settings screen for the LLM provider, model and API key, and an optional Firecrawl key that turns on web search during analysis (issues #4, #6, #7, #11, #40, #58). Nothing else exists; see **Roadmap**.
 
 | Path | Kind | Role | Targets | Depends on |
 |---|---|---|---|---|
-| `sharedLogic` | Gradle module | Pure-Kotlin business logic, ViewModels included | `android`, `iosArm64`, `iosSimulatorArm64`, `js` (browser library + TypeScript definitions) | — |
-| `sharedUI` | Gradle module | Compose Multiplatform UI for Android and iOS | `android`, `iosArm64`, `iosSimulatorArm64` (static framework `SharedUI`); **no `js`** | `sharedLogic` (`api`) |
+| `sharedLogic` | Gradle module | Pure-Kotlin business logic, ViewModels included | `android`, `iosArm64`, `iosSimulatorArm64` | — |
+| `sharedUI` | Gradle module | Compose Multiplatform UI for Android and iOS | `android`, `iosArm64`, `iosSimulatorArm64` (static framework `SharedUI`) | `sharedLogic` (`api`) |
 | `androidApp` | Gradle module | Android entry point (`MainActivity`, `VcmanApplication` holds the graph) | — | `sharedUI` |
 | `iosApp` | Xcode project, not Gradle | SwiftUI entry point; hosts `MainViewController()` from `sharedUI` `iosMain` | — | `SharedUI` framework |
-| `webApp` | npm workspace, not Gradle | React + TypeScript + Vite (not Compose for Web) | — | `sharedLogic` Kotlin/JS output |
 
-`settings.gradle.kts` includes only `:androidApp`, `:sharedLogic` and `:sharedUI`. Build `iosApp` with Xcode and `webApp` with npm.
+`settings.gradle.kts` includes only `:androidApp`, `:sharedLogic` and `:sharedUI`. Build `iosApp` with Xcode.
 
-**Source sets.** `sharedLogic`: `commonMain`, `androidMain`, `iosMain`, `jsMain`, `commonTest`, `androidHostTest`, `iosTest`, `webTest`. `sharedUI`: `commonMain`, `iosMain`, `commonTest`, `androidHostTest`, `iosTest`. iOS code goes in the intermediate `iosMain`/`iosTest` created by the default hierarchy template — never in `iosArm64Main`/`iosSimulatorArm64Main`.
+**Source sets.** `sharedLogic`: `commonMain`, `androidMain`, `iosMain`, `commonTest`, `androidHostTest`, `iosTest`. `sharedUI`: `commonMain`, `iosMain`, `commonTest`, `androidHostTest`, `iosTest`. iOS code goes in the intermediate `iosMain`/`iosTest` created by the default hierarchy template — never in `iosArm64Main`/`iosSimulatorArm64Main`.
 
 ## 4. Architecture
 
-**Layers.** Dependencies point one way: `androidApp`/`iosApp` → `sharedUI` → `sharedLogic`; `webApp` → `sharedLogic`. Inside `sharedLogic/commonMain`, layer by **package**, not by Gradle module (the codebase is too small for more modules):
+**Layers.** Dependencies point one way: `androidApp`/`iosApp` → `sharedUI` → `sharedLogic`. Inside `sharedLogic/commonMain`, layer by **package**, not by Gradle module (the codebase is too small for more modules):
 
 | Package | Holds | Examples |
 |---|---|---|
@@ -98,7 +94,7 @@ Kotlin Multiplatform app (root project `Vcman`, package root `com.tekome.vcman`)
 **Window insets.** Each destination owns its insets: Home applies `safeContentPadding()` in `AppContent`, Settings lets its `Scaffold`/`TopAppBar` handle them. Do not put `safeContentPadding()` back on the root `App()`, or app bars cannot draw edge-to-edge.
 
 **Dependency injection (Metro).** Metro is a Kotlin compiler plugin (no KSP/KAPT), applied to `sharedLogic` only, so a missing binding fails at compile time.
-- `AppGraph : ViewModelGraph` (`commonMain`, no annotation) holds the shared `@Provides` (`ConnectionTester`, `WebSearchKeyTester`, `ScoreAnalysisService`). `AndroidAppGraph` (`androidMain`, `Context` via `@DependencyGraph.Factory`) and `IosAppGraph` (`iosMain`) extend it and add `SettingsRepository`. There is no graph for `js`.
+- `AppGraph : ViewModelGraph` (`commonMain`, no annotation) holds the shared `@Provides` (`ConnectionTester`, `WebSearchKeyTester`, `ScoreAnalysisService`). `AndroidAppGraph` (`androidMain`, `Context` via `@DependencyGraph.Factory`) and `IosAppGraph` (`iosMain`) extend it and add `SettingsRepository`.
 - Entry points call the plain per-platform function `createAppGraph(context)` / `createAppGraph()` and pass `graph.metroViewModelFactory` to `AppRoot` (`sharedUI`), which provides `LocalMetroViewModelFactory` and calls `App`. On Android the graph lives in `VcmanApplication` so it survives Activity recreation. `createGraph*` calls are compiler intrinsics: keep them in `sharedLogic`, not in `androidApp`/`sharedUI`.
 - **Add a ViewModel** = put `@Inject @ViewModelKey @ContributesIntoMap(AppScope::class)` on the class and call `metroViewModel<X>()` in its screen. **Add a shared dependency** = one `@Provides` in `AppGraph`; platform-specific ones go in the platform graph. No change to entry points.
 - `createSettingsRepository(...)` is `internal`: only the platform graph calls it.
@@ -114,12 +110,11 @@ Kotlin Multiplatform app (root project `Vcman`, package root `com.tekome.vcman`)
 
 - `kotlin.code.style=official` (4-space indent), set in `gradle.properties`.
 - Kotlin packages: `com.tekome.vcman` + `.domain` / `.data` / `.presentation` / `.di` / `.ui`. The Android namespaces `com.tekome.vcman.sharedLogic` / `.sharedUI` are only for generated `R`/resources — not Kotlin packages.
-- `expect`/`actual` file names: `Xxx.kt` + `Xxx.android.kt` / `Xxx.ios.kt` / `Xxx.js.kt`.
+- `expect`/`actual` file names: `Xxx.kt` + `Xxx.android.kt` / `Xxx.ios.kt`.
 - Composables: PascalCase; `modifier: Modifier = Modifier` is the first optional parameter.
 - JVM target is 11 in every Kotlin/Android module — no Java APIs newer than 11.
 - **Koog + JVM 11:** Koog's Android artifacts are JVM 17 bytecode. Calling a Koog `inline reified` function (e.g. `typeToken<T>()`) inlines that bytecode into our JVM 11 code and fails to compile; use the non-inline overload (`typeToken(typeOf<T>())`), as in `KoogLlmChats.kt`. Metro and metrox artifacts are Java 11 bytecode, so they have no such problem.
 - Secrets use the `ApiKey` type everywhere so `toString()` never prints them; never put them in `rememberSaveable` or logs.
-- `webApp`: function components, `.tsx` files, CSS next to its component.
 
 ## 6. Testing
 
@@ -128,9 +123,8 @@ Kotlin Multiplatform app (root project `Vcman`, package root `com.tekome.vcman`)
 | `commonTest` | every target | (part of each task below) | Shared logic and locale-independent UI tests (`kotlin.test`, `runTest`, `runComposeUiTest`) |
 | `androidHostTest` | host JVM (Robolectric for UI) | `testAndroidHostTest` | Android-only code, exact-text locale tests, crypto with a software key |
 | `iosTest` | iOS simulator | `iosSimulatorArm64Test` | iOS-only code |
-| `webTest` | browser JS | `jsTest` | JS-only code |
 
-- **Fakes, not mocks.** Hand-written fakes of the `commonMain` interfaces (plus `MapSettings` and Ktor `MockEngine`); JVM-only mocking libraries do not run on Native/JS and must not be added.
+- **Fakes, not mocks.** Hand-written fakes of the `commonMain` interfaces (plus `MapSettings` and Ktor `MockEngine`); JVM-only mocking libraries do not run on Native and must not be added.
 - Coroutine tests use `runTest` and inject a `TestDispatcher`.
 - ViewModel tests construct the ViewModel directly with fakes. UI tests that navigate to Settings provide `LocalMetroViewModelFactory` with `TestViewModelFactory(X::class to { ... })` (fresh instance per `create`). `AppGraphTest` (`sharedLogic` `commonTest`) builds `TestAppGraph : AppGraph` with a fake `SettingsRepository` and checks that every ViewModel can be created.
 - Things that cannot run in tests need a manual check on a real device: Android Keystore and iOS Keychain persistence (kill the app, reopen, settings are still there).
@@ -143,7 +137,6 @@ Kotlin Multiplatform app (root project `Vcman`, package root `com.tekome.vcman`)
 - **Key storage:** never stored with the other settings.
   - Android: AES-256-GCM with a key in the Android Keystore (`AesGcmSecretCipher`, `KeystoreSecretStore`), ciphertext in a separate preferences file. If the Keystore key is lost or invalidated (lock-screen change, restore to another device) the ciphertext is discarded and the user re-enters the key; provider/base URL/model are kept.
   - iOS: Keychain via `KeychainSettings`. Items survive an app uninstall; the next save overwrites them.
-  - Web: no Settings screen, no key stored.
 - **Plain `http://`** to a non-local host (anything but `localhost`, `127.0.0.1`, `[::1]`, `10.0.2.2`) shows a warning but is allowed.
 - **Web search (Firecrawl, optional):** a blank key means search is off and the analysis request is the same as without the feature.
   - Model and storage: `WebSearchSettings(firecrawlKey)` via `SettingsRepository.loadWebSearch()/saveWebSearch()`. The key lives only in the `SecretStore` (`search.firecrawl_api_key`), saved by the same Save button as the LLM settings; a blank key removes it. `ScoreAnalysisViewModel` reads it on every analyze and passes `WebSearchToolConfig.Firecrawl`.
@@ -170,7 +163,7 @@ Languages: `en` (default and fallback) and `vi`. The UI follows the device langu
 
 ## 9. Tech stack
 
-Exact versions come from `gradle/libs.versions.toml` (Kotlin/JVM) and `webApp/package.json` (web, `^` = npm minimum). If this table disagrees, those files win.
+Exact versions come from `gradle/libs.versions.toml`. If this table disagrees, that file wins.
 
 **Toolchain and platform**
 
@@ -193,12 +186,11 @@ Exact versions come from `gradle/libs.versions.toml` (Kotlin/JVM) and `webApp/pa
 | AndroidX Activity (Compose) | `androidApp` | 1.13.0 |
 | Metro (`dev.zacsweers.metro` plugin + `runtime`, `metrox-viewmodel`, `metrox-viewmodel-compose`); compiler plugin, bump it together with `kotlin` | `sharedLogic`, `sharedUI` | 1.4.5 |
 | Koog (`koog-agents`, `prompt-executor-{anthropic,openai}-client`) | `sharedLogic` | 1.3.0 |
-| Ktor client (core, content-negotiation; engines okhttp / darwin / js) | `sharedLogic` | 3.3.3 |
+| Ktor client (core, content-negotiation; engines okhttp / darwin) | `sharedLogic` | 3.3.3 |
 | kotlinx.serialization (json) | `sharedLogic`, `sharedUI` | 1.11.0 |
-| kotlinx.coroutines core | `sharedLogic` | **transitive, not declared** — 1.10.2 on `android`/`ios*`, 1.11.0 on `js` |
+| kotlinx.coroutines core | `sharedLogic` | **transitive, not declared** — 1.10.2 on `android`/`ios*` |
 | multiplatform-settings (+ `-coroutines`; `-datastore` in `androidMain`) | `sharedLogic` | 1.3.0 |
 | AndroidX DataStore Preferences | `sharedLogic` `androidMain` | 1.2.1 |
-| kotlin-wrappers (`kotlin-browser`) | `sharedLogic` `jsMain` | 2026.9.2 |
 
 **Testing**
 
@@ -211,8 +203,6 @@ Exact versions come from `gradle/libs.versions.toml` (Kotlin/JVM) and `webApp/pa
 | Compose UI test (`runComposeUiTest`) | `sharedUI` `commonTest` | 1.12.1 |
 | Robolectric | `sharedUI` `androidHostTest` | 4.15.1 |
 
-**Web (`webApp/package.json`)**: React ^18.2.0, Vite ^7.1.6, TypeScript ^5.0.2.
-
 ## 10. Roadmap: limitations and modernization backlog
 
 Nothing in this section exists in the code. Each item needs an issue, and anything that adds a dependency or plugin needs approval first (**Boundaries**). Pick the latest stable version and check it against Kotlin / Compose Multiplatform / AGP above before adding it to the catalog.
@@ -221,7 +211,7 @@ Nothing in this section exists in the code. Each item needs an issue, and anythi
 
 | Gap | Today | Next step |
 |---|---|---|
-| Web feature | `webApp` shows `Greeting`; no `js` app graph or `SettingsRepository`, no web UI | Decide React UI over `sharedLogic` JS vs. a Compose `wasmJs` target |
+| Web feature | Dropped: no `js` target, no `webApp`, no web UI | If web comes back, decide a React UI over a Kotlin/JS `sharedLogic` vs. a Compose `wasmJs` target (new target: ask first) |
 | Saved rubrics / analysis history | Rubric, subject and report are in memory only (`rememberSaveable` survives process death, not an app restart); only LLM settings persist | Add a KMP database (see below) |
 | Public release | Bring-your-own-key only (section 7) | Backend proxy holding the key |
 

@@ -11,17 +11,6 @@ kotlin {
     iosArm64()
     iosSimulatorArm64()
 
-    js {
-        outputModuleName = "sharedLogic"
-        browser()
-        binaries.library()
-        generateTypeScriptDefinitions()
-        compilerOptions {
-            target = "es2015"
-            optIn.add("kotlin.js.ExperimentalJsExport")
-        }
-    }
-
     android {
         namespace = "com.tekome.vcman.sharedLogic"
         compileSdk =
@@ -72,10 +61,6 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
-        }
-        jsMain.dependencies {
-            implementation(libs.wrappers.browser)
-            implementation(libs.ktor.client.js)
         }
     }
 }
