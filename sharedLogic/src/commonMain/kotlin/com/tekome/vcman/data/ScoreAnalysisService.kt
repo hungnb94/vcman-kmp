@@ -2,11 +2,11 @@ package com.tekome.vcman.data
 
 import com.tekome.vcman.domain.LanguageTag
 import com.tekome.vcman.domain.ProjectScoreReport
-import com.tekome.vcman.domain.RubricInput
+import com.tekome.vcman.domain.Rubric
 
 interface ScoreAnalysisService {
     suspend fun analyze(
-        rubric: RubricInput,
+        rubric: Rubric,
         subjectQuery: String,
         config: LlmRequestConfig,
         outputLanguage: LanguageTag,

@@ -2,7 +2,7 @@ package com.tekome.vcman.data
 
 import com.tekome.vcman.domain.LanguageTag
 import com.tekome.vcman.domain.ProjectScoreReport
-import com.tekome.vcman.domain.RubricInput
+import com.tekome.vcman.domain.Rubric
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -22,7 +22,7 @@ class KoogScoreAnalysisService internal constructor(
     )
 
     override suspend fun analyze(
-        rubric: RubricInput,
+        rubric: Rubric,
         subjectQuery: String,
         config: LlmRequestConfig,
         outputLanguage: LanguageTag,
@@ -44,6 +44,9 @@ class KoogScoreAnalysisService internal constructor(
                 }
             // The agent may swallow a tool error and still answer; a refused key must not pass silently.
             search?.rejection?.let { throw it }
-            decodeScoreReport(raw, rubric.title, nowMillis()).copy(webSearchSkipped = search?.skipped == true)
+            RubricScoreReconciler
+                .reconcile(rubric, decodeScoreReport(raw), nowMillis())
+                .getOrThrow()
+                .copy(webSearchSkipped = search?.skipped == true)
         }
 }

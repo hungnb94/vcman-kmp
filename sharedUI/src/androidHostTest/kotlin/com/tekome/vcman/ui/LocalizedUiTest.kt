@@ -64,7 +64,8 @@ class LocalizedUiTest : ComposeUiTestRunner() {
             tag = rememberContentLanguage()
             AppContent(
                 uiState = AnalysisUiState.Error(AnalysisFailure.Api(401)),
-                onAnalyze = { _, _, _ -> },
+                rubrics = emptyList(),
+                onAnalyze = { _, _ -> },
                 onAnalyzeAgain = {},
             )
         }
@@ -87,6 +88,7 @@ class LocalizedUiTest : ComposeUiTestRunner() {
             val language = showSetupWithApiError()
             onNodeWithTag(SetupScreenTags.ANALYZE).assertTextEquals("Phân tích")
             onNodeWithTag(SetupScreenTags.ERROR).assertTextEquals("Dịch vụ AI đã từ chối yêu cầu (HTTP 401).")
+            onNodeWithTag(SetupScreenTags.NO_RUBRICS).assertTextEquals("Chưa có rubric nào.")
             assertEquals("vi", language().value)
         }
 
@@ -110,6 +112,7 @@ class LocalizedUiTest : ComposeUiTestRunner() {
             val language = showSetupWithApiError()
             onNodeWithTag(SetupScreenTags.ANALYZE).assertTextEquals("Analyze")
             onNodeWithTag(SetupScreenTags.ERROR).assertTextEquals("The AI service rejected the request (HTTP 401).")
+            onNodeWithTag(SetupScreenTags.NO_RUBRICS).assertTextEquals("No rubrics yet.")
             assertEquals("en", language().value)
         }
 
@@ -190,7 +193,8 @@ class LocalizedUiTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Error(AnalysisFailure.NotConfigured),
-                    onAnalyze = { _, _, _ -> },
+                    rubrics = emptyList(),
+                onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )
             }
@@ -208,7 +212,8 @@ class LocalizedUiTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Error(AnalysisFailure.NotConfigured),
-                    onAnalyze = { _, _, _ -> },
+                    rubrics = emptyList(),
+                onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )
             }
