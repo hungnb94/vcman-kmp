@@ -205,6 +205,7 @@ Exact versions come from `gradle/libs.versions.toml`. If this table disagrees, t
 | multiplatform-settings-test (`MapSettings`) | `sharedLogic` `commonTest` | 1.3.0 |
 | Compose UI test (`runComposeUiTest`) | `sharedUI` `commonTest` | 1.12.1 |
 | Robolectric | `sharedUI` `androidHostTest` | 4.15.1 |
+| `android-all-instrumented` (Robolectric's SDK 34 jar, resolved by Gradle; tests run with `robolectric.offline=true` because Maven Central rate-limits CI with HTTP 429). Bump it with Robolectric. | `sharedUI` `androidHostTest` | 14-robolectric-10818077-i7 |
 | `sqlite-bundled-jvm` (host native SQLite so `BundledSQLiteDriver` runs on the host JVM) | `sharedLogic` `androidHostTest` | 2.7.1 |
 
 ## 10. Roadmap: limitations and modernization backlog

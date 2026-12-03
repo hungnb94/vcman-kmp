@@ -80,3 +80,29 @@ kotlin {
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
 }
+
+// Robolectric downloads its android-all jar from Maven Central at test time, outside Gradle's
+// cache and retries, and CI runners get HTTP 429 there. Resolve the jar through Gradle instead
+// and run Robolectric offline against it.
+val robolectricRuntime by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+dependencies {
+    robolectricRuntime(libs.robolectric.androidAllInstrumented)
+}
+
+val syncRobolectricJars by tasks.registering(Sync::class) {
+    from(robolectricRuntime)
+    into(layout.buildDirectory.dir("robolectric-jars"))
+}
+
+tasks.withType<Test>().configureEach {
+    if (name == "testAndroidHostTest") {
+        val jarsDir = syncRobolectricJars.map { it.destinationDir.absolutePath }
+        inputs.files(syncRobolectricJars).withPropertyName("robolectricJars").withNormalizer(ClasspathNormalizer::class.java)
+        systemProperty("robolectric.offline", "true")
+        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Drobolectric.dependency.dir=${jarsDir.get()}") })
+    }
+}
