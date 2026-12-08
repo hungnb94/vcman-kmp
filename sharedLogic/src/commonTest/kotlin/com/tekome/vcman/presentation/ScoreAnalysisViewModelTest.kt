@@ -156,6 +156,14 @@ class ScoreAnalysisViewModelTest {
         }
 
     @Test
+    fun rubrics_isNullBeforeTheRepositoryAnswers() =
+        runTest {
+            val vm = viewModel()
+
+            assertNull(vm.rubrics.value)
+        }
+
+    @Test
     fun rubrics_exposesSummariesNewestFirst() =
         runTest {
             val older = testRubric.copy(id = "older", title = "Older", updatedAtEpochMillis = 1L)
