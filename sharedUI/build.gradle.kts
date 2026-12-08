@@ -98,15 +98,29 @@ dependencies {
 }
 
 val syncRobolectricJars by tasks.registering(Sync::class) {
+    val robolectricVersion = libs.versions.robolectric.asProvider().get()
+    val checkedWith =
+        libs.versions.robolectric.androidAllCheckedWith
+            .get()
+    inputs.property("robolectricVersion", robolectricVersion)
+    inputs.property("androidAllCheckedWith", checkedWith)
+    doFirst {
+        check(robolectricVersion == checkedWith) {
+            "robolectric is $robolectricVersion but robolectric-androidAll was checked against $checkedWith. " +
+                "Set robolectric-androidAll in gradle/libs.versions.toml to the android-all-instrumented " +
+                "version this Robolectric release uses for SDK 34, then set robolectric-androidAllCheckedWith " +
+                "to $robolectricVersion."
+        }
+    }
     from(robolectricRuntime)
     into(layout.buildDirectory.dir("robolectric-jars"))
 }
 
+// Every Test task in this module is an Android host test (iOS tests are not Test tasks), so match
+// by type rather than by task name: a renamed task must not silently go back to Maven Central.
 tasks.withType<Test>().configureEach {
-    if (name == "testAndroidHostTest") {
-        val jarsDir = syncRobolectricJars.map { it.destinationDir.absolutePath }
-        inputs.files(syncRobolectricJars).withPropertyName("robolectricJars").withNormalizer(ClasspathNormalizer::class.java)
-        systemProperty("robolectric.offline", "true")
-        jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Drobolectric.dependency.dir=${jarsDir.get()}") })
-    }
+    val jarsDir = syncRobolectricJars.map { it.destinationDir.absolutePath }
+    inputs.files(syncRobolectricJars).withPropertyName("robolectricJars").withNormalizer(ClasspathNormalizer::class.java)
+    systemProperty("robolectric.offline", "true")
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Drobolectric.dependency.dir=${jarsDir.get()}") })
 }
