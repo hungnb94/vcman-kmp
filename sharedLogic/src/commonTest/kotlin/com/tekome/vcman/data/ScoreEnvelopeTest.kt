@@ -20,8 +20,8 @@ class ScoreEnvelopeTest {
         """.trimIndent()
 
     @Test
-    fun decodeScoreReport_mapsEveryFieldOneToOne() {
-        val envelope = decodeScoreReport(validEnvelope)
+    fun decodeScoreEnvelope_mapsEveryFieldOneToOne() {
+        val envelope = decodeScoreEnvelope(validEnvelope)
 
         assertEquals("Acme Inc", envelope.subjectName)
         assertEquals("Solid fundamentals", envelope.overallSummary)
@@ -37,16 +37,16 @@ class ScoreEnvelopeTest {
     }
 
     @Test
-    fun decodeScoreReport_toleratesCodeFenceAndPreamble() {
+    fun decodeScoreEnvelope_toleratesCodeFenceAndPreamble() {
         val wrapped = "Sure, here is the analysis:\n```json\n$validEnvelope\n```\nHope that helps!"
 
-        val envelope = decodeScoreReport(wrapped)
+        val envelope = decodeScoreEnvelope(wrapped)
 
         assertEquals("Acme Inc", envelope.subjectName)
     }
 
     @Test
-    fun decodeScoreReport_ignoresUnknownKeys() {
+    fun decodeScoreEnvelope_ignoresUnknownKeys() {
         val withExtra =
             """
             {"subjectName":"X","overallSummary":"Y","unexpectedField":"noise","scores":[
@@ -54,45 +54,45 @@ class ScoreEnvelopeTest {
             ]}
             """.trimIndent()
 
-        val envelope = decodeScoreReport(withExtra)
+        val envelope = decodeScoreEnvelope(withExtra)
 
         assertEquals("X", envelope.subjectName)
     }
 
     @Test
-    fun decodeScoreReport_emptyScoresKeepsSummaryForTheReconciler() {
+    fun decodeScoreEnvelope_emptyScoresKeepsSummaryForTheReconciler() {
         val raw = """{"subjectName":"X","overallSummary":"Ambiguous: X Inc vs X Corp","scores":[]}"""
 
-        val envelope = decodeScoreReport(raw)
+        val envelope = decodeScoreEnvelope(raw)
 
         assertEquals(emptyList(), envelope.scores)
         assertEquals("Ambiguous: X Inc vs X Corp", envelope.overallSummary)
     }
 
     @Test
-    fun decodeScoreReport_missingRequiredFieldIsInvalidResponse() {
+    fun decodeScoreEnvelope_missingRequiredFieldIsInvalidResponse() {
         val raw = """{"subjectName":"X"}"""
 
         val exception =
             assertFailsWith<AnalysisException> {
-                decodeScoreReport(raw)
+                decodeScoreEnvelope(raw)
             }
 
         assertIs<AnalysisError.InvalidResponse>(exception.error)
     }
 
     @Test
-    fun decodeScoreReport_nonJsonIsInvalidResponse() {
+    fun decodeScoreEnvelope_nonJsonIsInvalidResponse() {
         val exception =
             assertFailsWith<AnalysisException> {
-                decodeScoreReport("I'm sorry, I cannot help with that.")
+                decodeScoreEnvelope("I'm sorry, I cannot help with that.")
             }
 
         assertIs<AnalysisError.InvalidResponse>(exception.error)
     }
 
     @Test
-    fun decodeScoreReport_wrongTypeIsInvalidResponse() {
+    fun decodeScoreEnvelope_wrongTypeIsInvalidResponse() {
         val raw =
             """
             {"subjectName":"X","overallSummary":"Y","scores":[
@@ -102,32 +102,32 @@ class ScoreEnvelopeTest {
 
         val exception =
             assertFailsWith<AnalysisException> {
-                decodeScoreReport(raw)
+                decodeScoreEnvelope(raw)
             }
 
         assertIs<AnalysisError.InvalidResponse>(exception.error)
     }
 
     @Test
-    fun decodeScoreReport_preamblePostambleWithBracesOutsideCodeFence() {
+    fun decodeScoreEnvelope_preamblePostambleWithBracesOutsideCodeFence() {
         val raw = "Preamble {not JSON} here\n$validEnvelope\nPostamble {also not JSON}"
 
-        val envelope = decodeScoreReport(raw)
+        val envelope = decodeScoreEnvelope(raw)
 
         assertEquals("Acme Inc", envelope.subjectName)
     }
 
     @Test
-    fun decodeScoreReport_codeFenceWithPreamblePostambleContainingBraces() {
+    fun decodeScoreEnvelope_codeFenceWithPreamblePostambleContainingBraces() {
         val raw = "```json\n{ \"ignored\": { \"nested\": \"object\" } }\n$validEnvelope\n```"
 
-        val envelope = decodeScoreReport(raw)
+        val envelope = decodeScoreEnvelope(raw)
 
         assertEquals("Acme Inc", envelope.subjectName)
     }
 
     @Test
-    fun decodeScoreReport_jsonWithEscapedQuotesAndBracesInStringValues() {
+    fun decodeScoreEnvelope_jsonWithEscapedQuotesAndBracesInStringValues() {
         val raw =
             """
             {
@@ -144,78 +144,78 @@ class ScoreEnvelopeTest {
             }
             """.trimIndent()
 
-        val envelope = decodeScoreReport(raw)
+        val envelope = decodeScoreEnvelope(raw)
 
         assertEquals("Test", envelope.subjectName)
         assertEquals("Value with \"escaped quotes\" and {braces} inside", envelope.scores.single().comment)
     }
 
     @Test
-    fun decodeScoreReport_multipleJsonCandidatesPicksLargest() {
+    fun decodeScoreEnvelope_multipleJsonCandidatesPicksLargest() {
         val raw = "Small {}\n$validEnvelope\nExtra { small: 1 }"
 
-        val envelope = decodeScoreReport(raw)
+        val envelope = decodeScoreEnvelope(raw)
 
         assertEquals("Acme Inc", envelope.subjectName)
     }
 
     @Test
-    fun decodeScoreReport_emptyObjectBecomesInvalidResponse() {
+    fun decodeScoreEnvelope_emptyObjectBecomesInvalidResponse() {
         val raw = "{}"
 
         val exception =
             assertFailsWith<AnalysisException> {
-                decodeScoreReport(raw)
+                decodeScoreEnvelope(raw)
             }
 
         assertIs<AnalysisError.InvalidResponse>(exception.error)
     }
 
     @Test
-    fun decodeScoreReport_unbalancedBraceInPreambleStillFindsEnvelope() {
+    fun decodeScoreEnvelope_unbalancedBraceInPreambleStillFindsEnvelope() {
         val raw = "Scores use the {0-10 scale, see below:\n$validEnvelope"
 
-        val envelope = decodeScoreReport(raw)
+        val envelope = decodeScoreEnvelope(raw)
 
         assertEquals("Acme Inc", envelope.subjectName)
     }
 
     @Test
-    fun decodeScoreReport_missingScoresKeyIsInvalidResponseNotAmbiguous() {
+    fun decodeScoreEnvelope_missingScoresKeyIsInvalidResponseNotAmbiguous() {
         val raw = """{"subjectName":"X","overallSummary":"Truncated"}"""
 
         val exception =
             assertFailsWith<AnalysisException> {
-                decodeScoreReport(raw)
+                decodeScoreEnvelope(raw)
             }
 
         assertIs<AnalysisError.InvalidResponse>(exception.error)
     }
 
     @Test
-    fun decodeScoreReport_largerNonEnvelopeObjectDoesNotHideEnvelope() {
+    fun decodeScoreEnvelope_largerNonEnvelopeObjectDoesNotHideEnvelope() {
         val echoedInput = """{"rubric": {"title": "${"x".repeat(2_000)}", "questions": [{"id": "q1"}]}}"""
         val raw = "Input was:\n$echoedInput\nResult:\n$validEnvelope"
 
-        val envelope = decodeScoreReport(raw)
+        val envelope = decodeScoreEnvelope(raw)
 
         assertEquals("Acme Inc", envelope.subjectName)
     }
 
     @Test
-    fun decodeScoreReport_fencedNonEnvelopeFallsBackToUnfencedEnvelope() {
+    fun decodeScoreEnvelope_fencedNonEnvelopeFallsBackToUnfencedEnvelope() {
         val raw = "Example format:\n```json\n{\"example\": true}\n```\n$validEnvelope"
 
-        val envelope = decodeScoreReport(raw)
+        val envelope = decodeScoreEnvelope(raw)
 
         assertEquals("Acme Inc", envelope.subjectName)
     }
 
     @Test
-    fun decodeScoreReport_falseBalancedMatchInProseDoesNotSwallowEnvelope() {
+    fun decodeScoreEnvelope_falseBalancedMatchInProseDoesNotSwallowEnvelope() {
         val raw = "Note {\"quote} here\n" + validEnvelope.replace("\"Strong\"", "\"Strong } lead\"")
 
-        val envelope = decodeScoreReport(raw)
+        val envelope = decodeScoreEnvelope(raw)
 
         assertEquals("Acme Inc", envelope.subjectName)
     }

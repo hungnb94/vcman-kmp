@@ -14,6 +14,7 @@ import com.tekome.vcman.data.ConnectionTestResult
 import com.tekome.vcman.data.LlmProviderType
 import com.tekome.vcman.data.SettingsFieldError
 import com.tekome.vcman.presentation.ConnectionTestState
+import com.tekome.vcman.presentation.RubricOptions
 import com.tekome.vcman.presentation.SettingsUiState
 import com.tekome.vcman.domain.LanguageTag
 import com.tekome.vcman.domain.ProjectScoreReport
@@ -67,7 +68,7 @@ class LocalizedUiTest : ComposeUiTestRunner() {
             tag = rememberContentLanguage()
             AppContent(
                 uiState = AnalysisUiState.Error(AnalysisFailure.Api(401)),
-                rubrics = emptyList(),
+                rubrics = RubricOptions.Loaded(emptyList()),
                 onAnalyze = { _, _ -> },
                 onAnalyzeAgain = {},
             )
@@ -241,7 +242,7 @@ class LocalizedUiTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Error(AnalysisFailure.NotConfigured),
-                    rubrics = emptyList(),
+                    rubrics = RubricOptions.Loaded(emptyList()),
                 onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )
@@ -260,7 +261,7 @@ class LocalizedUiTest : ComposeUiTestRunner() {
             setContent {
                 AppContent(
                     uiState = AnalysisUiState.Error(AnalysisFailure.NotConfigured),
-                    rubrics = emptyList(),
+                    rubrics = RubricOptions.Loaded(emptyList()),
                 onAnalyze = { _, _ -> },
                     onAnalyzeAgain = {},
                 )
